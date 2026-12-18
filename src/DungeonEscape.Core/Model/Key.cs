@@ -1,8 +1,8 @@
 namespace DungeonEscape.Core.Model;
 
-public sealed class Assignment : IMazeObject
+public sealed class Key : IMazeObject
 {
-    public Assignment(string name, Coordinate location, AssignmentSet set)
+    public Key(string name, Coordinate location, KeySet set)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(set);
@@ -13,6 +13,6 @@ public sealed class Assignment : IMazeObject
 
     public string Name { get; }
     public Coordinate Location { get; }
-    public AssignmentSet Set { get; }
+    public KeySet Set { get; }
     public bool IsFound { get; set; }
 }

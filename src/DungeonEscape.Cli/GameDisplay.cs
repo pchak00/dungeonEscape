@@ -8,13 +8,15 @@ internal sealed class GameDisplay(TextWriter output)
     public void WriteState(GameEngine engine)
     {
         output.WriteLine();
-        output.WriteLine($"Maze: {engine.ActiveMaze.Name}");
+        output.WriteLine($"Dungeon: {engine.ActiveMaze.Name}");
         output.WriteLine($"Player: {engine.Player.Name}");
         output.WriteLine($"Lives: {engine.Player.Lives}");
-        output.WriteLine($"Assignments collected: {engine.CollectedAssignments}/{engine.TotalAssignments}");
-        output.WriteLine(engine.MeetsExitRequirement ? "Exit: eligible" : "Exit: collect at least half the assignments");
+        output.WriteLine($"Keys collected: {engine.CollectedKeys}/{engine.TotalKeys}");
+        output.WriteLine(engine.MeetsExitRequirement
+            ? "Gate open"
+            : $"Gate locked · {engine.CollectedKeys} of {engine.RequiredKeys} keys collected");
         WriteInventory(engine.Player.Inventory);
-        WriteMaze(engine.ActiveMaze);
+        WriteMaze(engine.ActiveMaze, engine.MeetsExitRequirement);
     }
 
     public void WriteInventory(Inventory inventory)
@@ -36,14 +38,14 @@ internal sealed class GameDisplay(TextWriter output)
             output.WriteLine(gameEvent.Type switch
             {
                 GameEventType.PlayerMoved => $"Player moved {gameEvent.Data.ToLowerInvariant()}.",
-                GameEventType.AssignmentCollected => $"Assignment collected: {gameEvent.Data}",
+                GameEventType.KeyCollected => $"Key collected: {gameEvent.Data}",
                 GameEventType.PowerUpCollected => $"Power-up collected: {PowerUpName(gameEvent.Data)}",
                 GameEventType.PowerUpUsed => $"Power-up used: {PowerUpName(gameEvent.Data)}",
-                GameEventType.SetCompleted => $"Assignment set completed: {gameEvent.Data}",
+                GameEventType.SetCompleted => $"Key set completed: {gameEvent.Data}",
                 GameEventType.RewardGranted => $"Reward received: {PowerUpName(gameEvent.Data)}",
                 GameEventType.PlayerCaptured => "A guard caught you.",
-                GameEventType.MazeRestarted => "All lives lost. The maze restarted.",
-                GameEventType.MazeCompleted => "You escaped the maze!",
+                GameEventType.MazeRestarted => "All lives lost. You returned to the dungeon entrance.",
+                GameEventType.MazeCompleted => "You escaped the dungeon!",
                 _ => throw new ArgumentOutOfRangeException(nameof(result), gameEvent.Type, "Unknown game event.")
             });
         }
@@ -55,7 +57,7 @@ internal sealed class GameDisplay(TextWriter output)
     {
         output.WriteLine(error switch
         {
-            TurnError.OutOfBounds => "That move would take you outside the maze.",
+            TurnError.OutOfBounds => "That move would take you outside the dungeon.",
             TurnError.BlockedByWall => "A wall blocks that move.",
             TurnError.PowerUpUnavailable => "That power-up is unavailable in your inventory.",
             TurnError.InvalidGuardNumber => "Choose a valid guard number.",
@@ -64,7 +66,7 @@ internal sealed class GameDisplay(TextWriter output)
         });
     }
 
-    private void WriteMaze(Maze maze)
+    private void WriteMaze(Maze maze, bool gateOpen)
     {
         output.WriteLine();
         output.Write("   ");
@@ -79,17 +81,17 @@ internal sealed class GameDisplay(TextWriter output)
             output.Write($"{row,2} ");
             for (int column = 0; column < maze.ColumnCount; column++)
             {
-                output.Write(SymbolAt(maze, new Coordinate(row, column)));
+                output.Write(SymbolAt(maze, new Coordinate(row, column), gateOpen));
             }
 
             output.WriteLine();
         }
 
-        output.WriteLine("P Player   G Guard   A Assignment   S Stored power-up   I Instant power-up");
-        output.WriteLine("= Wall     |_| Entrance     | | Exit     . Empty");
+        output.WriteLine("P Player   G Guard   K Key   S Stored power-up   I Instant power-up");
+        output.WriteLine("= Wall     |_| Entrance     |#| Locked gate     | | Open gate     . Empty");
     }
 
-    private static string SymbolAt(Maze maze, Coordinate location)
+    private static string SymbolAt(Maze maze, Coordinate location, bool gateOpen)
     {
         if (maze.HasPlayerAt(location))
         {
@@ -118,15 +120,15 @@ internal sealed class GameDisplay(TextWriter output)
             return " S ";
         }
 
-        if (maze.GetAssignmentsAt(location).Any(assignment => !assignment.IsFound))
+        if (maze.KeyMagnetsAt(location).Any(key => !key.IsFound))
         {
-            return " A ";
+            return " K ";
         }
 
         return cell switch
         {
             CellType.Entrance => "|_|",
-            CellType.Exit => "| |",
+            CellType.Exit => gateOpen ? "| |" : "|#|",
             _ => " . "
         };
     }
@@ -136,7 +138,7 @@ internal sealed class GameDisplay(TextWriter output)
         nameof(StoredPowerUpType.StunGuard) => "Stun Guard",
         nameof(StoredPowerUpType.RemoveWall) => "Remove Wall",
         nameof(InstantPowerUpType.ExtraLife) => "Extra Life",
-        nameof(InstantPowerUpType.GetAssignment) => "Get Assignment",
+        nameof(InstantPowerUpType.KeyMagnet) => "Key Magnet",
         _ => type
     };
 }

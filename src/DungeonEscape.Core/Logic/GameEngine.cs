@@ -30,9 +30,10 @@ public sealed class GameEngine
     public GameStatus Status { get; private set; }
     public int? ActiveMazeId => activeMaze is null ? null : activeMazeId;
     public Maze ActiveMaze => activeMaze ?? throw new InvalidOperationException("No maze has started.");
-    public int TotalAssignments => ActiveMaze.Assignments.Count;
-    public int CollectedAssignments => ActiveMaze.Sets.Sum(set => set.CollectedCount);
-    public bool MeetsExitRequirement => 2L * CollectedAssignments >= TotalAssignments;
+    public int TotalKeys => ActiveMaze.Keys.Count;
+    public int CollectedKeys => ActiveMaze.Sets.Sum(set => set.CollectedCount);
+    public int RequiredKeys => (int)((TotalKeys + 1L) / 2);
+    public bool MeetsExitRequirement => CollectedKeys >= RequiredKeys;
 
     public void StartMaze(int mazeId)
     {
@@ -73,7 +74,7 @@ public sealed class GameEngine
     public bool IsMazeValid(Maze maze, Coordinate origin)
     {
         ArgumentNullException.ThrowIfNull(maze);
-        IEnumerable<IMazeObject> objects = maze.Guards.Cast<IMazeObject>().Concat(maze.Items).Concat(maze.Assignments);
+        IEnumerable<IMazeObject> objects = maze.Guards.Cast<IMazeObject>().Concat(maze.Items).Concat(maze.Keys);
         return pathFinder.HasPath(maze, origin, maze.Exit)
             && objects.All(item => pathFinder.HasPath(maze, origin, item.Location));
     }
@@ -150,11 +151,11 @@ public sealed class GameEngine
 
     private TurnResult ResolveTurn(Maze maze, List<GameEvent> events)
     {
-        foreach (Assignment assignment in maze.GetAssignmentsAt(Player.Location))
+        foreach (Key key in maze.KeyMagnetsAt(Player.Location))
         {
-            if (assignment.Set.CollectAssignment(assignment))
+            if (key.Set.CollectKey(key))
             {
-                events.Add(new GameEvent(GameEventType.AssignmentCollected, assignment.Name));
+                events.Add(new GameEvent(GameEventType.KeyCollected, key.Name));
             }
         }
 

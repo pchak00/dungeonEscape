@@ -20,7 +20,7 @@ public enum TurnError
 public enum GameEventType
 {
     PlayerMoved,
-    AssignmentCollected,
+    KeyCollected,
     PowerUpCollected,
     PowerUpUsed,
     SetCompleted,

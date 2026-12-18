@@ -13,9 +13,9 @@ internal sealed class ConsoleGame(TextReader input, TextWriter output, IGamePers
         """;
 
     private const string MazeMenu = """
-        Choose a maze
-        1. University of Winnipeg (6 x 8)
-        2. University of Manitoba (9 x 12)
+        Choose a dungeon
+        1. The Cellar (6 x 8)
+        2. The Catacombs (9 x 12)
         """;
 
     private const string TurnMenu = """
@@ -32,7 +32,7 @@ internal sealed class ConsoleGame(TextReader input, TextWriter output, IGamePers
         """;
 
     private const string ContinueMenu = """
-        Play another maze?
+        Enter another dungeon?
         1. Yes
         2. Quit
         """;
@@ -42,7 +42,7 @@ internal sealed class ConsoleGame(TextReader input, TextWriter output, IGamePers
 
     public void Run()
     {
-        output.WriteLine("University Escape");
+        output.WriteLine("Dungeon Escape");
         while (!endOfInput)
         {
             GameEngine? engine;

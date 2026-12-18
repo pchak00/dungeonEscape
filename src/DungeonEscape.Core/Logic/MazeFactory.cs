@@ -6,14 +6,14 @@ public sealed class MazeFactory
 {
     public Maze CreateMaze(int mazeId) => mazeId switch
     {
-        1 => CreateWinnipegMaze(),
-        2 => CreateManitobaMaze(),
+        1 => CreateCellarMaze(),
+        2 => CreateCatacombsMaze(),
         _ => throw new ArgumentOutOfRangeException(nameof(mazeId), mazeId, "Unknown maze ID.")
     };
 
-    private static Maze CreateWinnipegMaze()
+    private static Maze CreateCellarMaze()
     {
-        var maze = new Maze("University of Winnipeg", 6, 8, new(0, 0), new(5, 7));
+        var maze = new Maze("The Cellar", 6, 8, new(0, 0), new(5, 7));
 
         Coordinate[] wallLocations =
         [
@@ -28,28 +28,28 @@ public sealed class MazeFactory
 
         maze.AddItem(new InstantPowerUp(InstantPowerUpType.ExtraLife, new(5, 2)));
         maze.AddItem(new StoredPowerUp(StoredPowerUpType.StunGuard, new(0, 4)));
-        maze.AddItem(new InstantPowerUp(InstantPowerUpType.GetAssignment, new(2, 6)));
+        maze.AddItem(new InstantPowerUp(InstantPowerUpType.KeyMagnet, new(2, 6)));
         maze.AddItem(new StoredPowerUp(StoredPowerUpType.RemoveWall, new(5, 4)));
 
         maze.AddGuard(new Guard(new(2, 7)));
         maze.AddGuard(new Guard(new(1, 3)));
         maze.AddGuard(new Guard(new(5, 0)));
 
-        var comp2450 = new AssignmentSet("2450");
-        var comp2140 = new AssignmentSet("2140");
-        maze.AddSet(comp2450);
-        maze.AddSet(comp2140);
-        maze.AddAssignment(new Assignment("Phase 2", new(0, 2), comp2450));
-        maze.AddAssignment(new Assignment("Phase 3", new(4, 7), comp2450));
-        maze.AddAssignment(new Assignment("Assignment 1", new(2, 3), comp2140));
-        maze.AddAssignment(new Assignment("Assignment 4", new(5, 1), comp2140));
+        var iron = new KeySet("Iron");
+        var bone = new KeySet("Bone");
+        maze.AddSet(iron);
+        maze.AddSet(bone);
+        maze.AddKey(new Key("Iron Cell Key", new(0, 2), iron));
+        maze.AddKey(new Key("Iron Gatehouse Key", new(4, 7), iron));
+        maze.AddKey(new Key("Bone Crypt Key", new(2, 3), bone));
+        maze.AddKey(new Key("Bone Vault Key", new(5, 1), bone));
 
         return maze;
     }
 
-    private static Maze CreateManitobaMaze()
+    private static Maze CreateCatacombsMaze()
     {
-        var maze = new Maze("University of Manitoba", 9, 12, new(0, 0), new(8, 11));
+        var maze = new Maze("The Catacombs", 9, 12, new(0, 0), new(8, 11));
 
         Coordinate[] wallLocations =
         [
@@ -73,22 +73,22 @@ public sealed class MazeFactory
         maze.AddGuard(new Guard(new(6, 10)));
 
         maze.AddItem(new InstantPowerUp(InstantPowerUpType.ExtraLife, new(4, 1)));
-        maze.AddItem(new InstantPowerUp(InstantPowerUpType.GetAssignment, new(2, 9)));
+        maze.AddItem(new InstantPowerUp(InstantPowerUpType.KeyMagnet, new(2, 9)));
         maze.AddItem(new StoredPowerUp(StoredPowerUpType.StunGuard, new(0, 5)));
         maze.AddItem(new StoredPowerUp(StoredPowerUpType.RemoveWall, new(6, 4)));
 
-        var comp2450 = new AssignmentSet("COMP 2450");
-        var comp2140 = new AssignmentSet("COMP 2140");
-        var comp2160 = new AssignmentSet("COMP 2160");
-        maze.AddSet(comp2450);
-        maze.AddSet(comp2140);
-        maze.AddSet(comp2160);
-        maze.AddAssignment(new Assignment("Phase 2", new(0, 3), comp2450));
-        maze.AddAssignment(new Assignment("Phase 3", new(4, 5), comp2450));
-        maze.AddAssignment(new Assignment("Assignment 1", new(2, 2), comp2140));
-        maze.AddAssignment(new Assignment("Assignment 2", new(6, 7), comp2140));
-        maze.AddAssignment(new Assignment("Assignment 3", new(2, 11), comp2160));
-        maze.AddAssignment(new Assignment("Assignment 4", new(8, 3), comp2160));
+        var iron = new KeySet("Iron");
+        var bone = new KeySet("Bone");
+        var obsidian = new KeySet("Obsidian");
+        maze.AddSet(iron);
+        maze.AddSet(bone);
+        maze.AddSet(obsidian);
+        maze.AddKey(new Key("Iron Cell Key", new(0, 3), iron));
+        maze.AddKey(new Key("Iron Gatehouse Key", new(4, 5), iron));
+        maze.AddKey(new Key("Bone Crypt Key", new(2, 2), bone));
+        maze.AddKey(new Key("Bone Vault Key", new(6, 7), bone));
+        maze.AddKey(new Key("Obsidian Shrine Key", new(2, 11), obsidian));
+        maze.AddKey(new Key("Obsidian Vault Key", new(8, 3), obsidian));
 
         return maze;
     }

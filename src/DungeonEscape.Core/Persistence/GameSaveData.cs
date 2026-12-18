@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DungeonEscape.Core.Logic;
 using DungeonEscape.Core.Model;
 
@@ -15,9 +16,9 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
             player.Name, player.Lives, CoordinateData.From(player.Location),
             player.Inventory.PowerUps.Select(ToStoredPowerUp).ToArray());
 
-        var setIds = new Dictionary<AssignmentSet, int>();
+        var setIds = new Dictionary<KeySet, int>();
         var sets = new List<SetData>();
-        foreach (AssignmentSet set in maze.Sets)
+        foreach (KeySet set in maze.Sets)
         {
             int id = sets.Count + 1;
             setIds.Add(set, id);
@@ -32,8 +33,8 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
             maze.Guards.Select(guard => new GuardData(
                 CoordinateData.From(guard.StartingLocation), CoordinateData.From(guard.Location), guard.StunTurnsRemaining)).ToArray(),
             sets.ToArray(),
-            maze.Assignments.Select(assignment => new AssignmentData(
-                assignment.Name, assignment.IsFound, CoordinateData.From(assignment.Location), setIds[assignment.Set])).ToArray(),
+            maze.Keys.Select(key => new KeyData(
+                key.Name, key.IsFound, CoordinateData.From(key.Location), setIds[key.Set])).ToArray(),
             items.OfType<StoredPowerUp>().Select(ToStoredPowerUp).ToArray(),
             items.OfType<InstantPowerUp>().Select(item => new InstantPowerUpData(item.Type, CoordinateData.From(item.Location))).ToArray());
         return new GameSaveData(state.MazeId, state.Status, mazeData);
@@ -41,19 +42,27 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
 
     internal GameState ToState()
     {
-        var maze = new Maze(Maze.Name, Maze.RowSize, Maze.ColumnSize, Maze.Entrance.ToCoordinate(), Maze.Exit.ToCoordinate());
+        string dungeonName = (MazeId, Maze.Name) switch
+        {
+            (1, "University of Winnipeg") => "The Cellar",
+            (2, "University of Manitoba") => "The Catacombs",
+            _ => Maze.Name
+        };
+        bool hasLegacyNames = dungeonName != Maze.Name;
+        var maze = new Maze(dungeonName, Maze.RowSize, Maze.ColumnSize, Maze.Entrance.ToCoordinate(), Maze.Exit.ToCoordinate());
         foreach (WallData wall in SavedEntries(Maze.Walls))
         {
             maze.AddWall(new Wall(wall.Location.ToCoordinate()));
         }
 
-        var setsById = new Dictionary<int, AssignmentSet>();
-        foreach (SetData savedSet in SavedEntries(Maze.AssignmentSets))
+        var setsById = new Dictionary<int, KeySet>();
+        foreach (SetData savedSet in SavedEntries(Maze.KeySets))
         {
-            var set = new AssignmentSet(savedSet.Name);
+            string name = hasLegacyNames ? DungeonSetName(savedSet.Name) : savedSet.Name;
+            var set = new KeySet(name);
             if (savedSet.Id <= 0 || !setsById.TryAdd(savedSet.Id, set))
             {
-                throw new JsonException("Assignment sets must have unique positive IDs.");
+                throw new JsonException("Key sets must have unique positive IDs.");
             }
 
             if (savedSet.RewardClaimed)
@@ -64,16 +73,17 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
             maze.AddSet(set);
         }
 
-        foreach (AssignmentData savedAssignment in SavedEntries(Maze.Assignments))
+        foreach (KeyData savedKey in SavedEntries(Maze.Keys))
         {
-            if (!setsById.TryGetValue(savedAssignment.SetId, out AssignmentSet? set))
+            if (!setsById.TryGetValue(savedKey.SetId, out KeySet? set))
             {
-                throw new JsonException("An assignment refers to an unknown set ID.");
+                throw new JsonException("A key refers to an unknown set ID.");
             }
 
-            maze.AddAssignment(new Assignment(savedAssignment.Name, savedAssignment.Location.ToCoordinate(), set)
+            string name = hasLegacyNames ? DungeonKeyName(savedKey.Name, set.Name) : savedKey.Name;
+            maze.AddKey(new Key(name, savedKey.Location.ToCoordinate(), set)
             {
-                IsFound = savedAssignment.Found
+                IsFound = savedKey.Found
             });
         }
 
@@ -118,6 +128,25 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
     private static StoredPowerUpData ToStoredPowerUp(StoredPowerUp item) =>
         new(item.Type, CoordinateData.From(item.Location));
 
+    private static string DungeonSetName(string legacyName) => legacyName switch
+    {
+        "2450" or "COMP 2450" => "Iron",
+        "2140" or "COMP 2140" => "Bone",
+        "2160" or "COMP 2160" => "Obsidian",
+        _ => legacyName
+    };
+
+    private static string DungeonKeyName(string legacyName, string setName) => (legacyName, setName) switch
+    {
+        ("Phase 2", "Iron") => "Iron Cell Key",
+        ("Phase 3", "Iron") => "Iron Gatehouse Key",
+        ("Assignment 1", "Bone") => "Bone Crypt Key",
+        ("Assignment 2" or "Assignment 4", "Bone") => "Bone Vault Key",
+        ("Assignment 3", "Obsidian") => "Obsidian Shrine Key",
+        ("Assignment 4", "Obsidian") => "Obsidian Vault Key",
+        _ => legacyName
+    };
+
     private static IEnumerable<T> SavedEntries<T>(T[] entries) where T : class
     {
         foreach (T entry in entries)
@@ -128,7 +157,9 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
 
     internal sealed record MazeData(
         string Name, int RowSize, int ColumnSize, CoordinateData Entrance, CoordinateData Exit, PlayerData Player,
-        WallData[] Walls, GuardData[] Guards, SetData[] AssignmentSets, AssignmentData[] Assignments,
+        WallData[] Walls, GuardData[] Guards,
+        [property: JsonPropertyName("assignmentSets")] SetData[] KeySets,
+        [property: JsonPropertyName("assignments")] KeyData[] Keys,
         StoredPowerUpData[] StorePowerUps, InstantPowerUpData[] InstantPowerUps);
 
     internal readonly record struct CoordinateData(int XAxis, int YAxis)
@@ -142,7 +173,7 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
     internal sealed record WallData(CoordinateData Location);
     internal sealed record GuardData(CoordinateData StartingLocation, CoordinateData CurrentLocation, int StunRemaining);
     internal sealed record SetData(int Id, string Name, bool RewardClaimed);
-    internal sealed record AssignmentData(string Name, bool Found, CoordinateData Location, int SetId);
+    internal sealed record KeyData(string Name, bool Found, CoordinateData Location, int SetId);
     internal sealed record InstantPowerUpData(InstantPowerUpType Type, CoordinateData Location);
 
     internal sealed record StoredPowerUpData(StoredPowerUpType Type, CoordinateData Location)

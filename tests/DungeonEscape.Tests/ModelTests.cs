@@ -9,7 +9,7 @@ public sealed class ModelTests
     public void RegisteringAPlayerMovesThemToTheEntranceAndWallsBlockMovement()
     {
         Maze maze = new MazeFactory().CreateMaze(1);
-        var player = new Player("Student", maze.Exit, new Inventory());
+        var player = new Player("Prisoner", maze.Exit, new Inventory());
         maze.AddPlayer(player);
         Assert.True(maze.HasPlayerAt(maze.Entrance));
 
@@ -39,26 +39,26 @@ public sealed class ModelTests
     }
 
     [Fact]
-    public void CollectingAssignmentsIsIdempotentAndRemovingASetUpdatesTheMaze()
+    public void CollectingKeysIsIdempotentAndRemovingASetUpdatesTheMaze()
     {
         Maze maze = new MazeFactory().CreateMaze(1);
-        AssignmentSet set = maze.Sets[0];
-        Assignment first = set.Assignments[0];
-        Assignment second = set.Assignments[1];
+        KeySet set = maze.Sets[0];
+        Key first = set.Keys[0];
+        Key second = set.Keys[1];
 
-        Assert.True(set.CollectAssignment(first));
-        Assert.False(set.CollectAssignment(first));
+        Assert.True(set.CollectKey(first));
+        Assert.False(set.CollectKey(first));
         Assert.Equal(1, set.CollectedCount);
         Assert.False(set.IsComplete);
-        Assert.True(set.CollectAssignment(second));
+        Assert.True(set.CollectKey(second));
         Assert.True(set.IsComplete);
 
         maze.RemoveSet(set);
-        Assert.Empty(set.Assignments);
+        Assert.Empty(set.Keys);
         Assert.False(set.IsComplete);
         Assert.DoesNotContain(set, maze.Sets);
-        Assert.Empty(maze.GetAssignmentsAt(first.Location));
-        Assert.Empty(maze.GetAssignmentsAt(second.Location));
+        Assert.Empty(maze.KeyMagnetsAt(first.Location));
+        Assert.Empty(maze.KeyMagnetsAt(second.Location));
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class ModelTests
         var location = new Coordinate(0, 0);
         var powerUp = new StoredPowerUp(StoredPowerUpType.StunGuard, location);
         inventory.Add(powerUp);
-        var player = new Player("Student", location, inventory, lives: 1);
+        var player = new Player("Prisoner", location, inventory, lives: 1);
 
         inventory.Clear();
         player.Inventory.Clear();

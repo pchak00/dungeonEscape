@@ -7,28 +7,40 @@ namespace DungeonEscape.Tests;
 
 public sealed class PersistenceTests : IDisposable
 {
-    private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("university-escape-");
+    private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("dungeon-escape-");
     private static readonly string JavaSavePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "JavaSave.json");
     private string SavePath => Path.Combine(directory.FullName, "game.json");
 
     [Fact]
-    public void LoadsTheCommittedJavaSaveAndWritesTheSameJsonStructure()
+    public void LoadsTheCommittedJavaSaveAndUpdatesOnlyTheDungeonNames()
     {
         // This fixture was copied from the Java commit a717bb0 with only the player name changed.
         GameEngine engine = Assert.IsType<GameEngine>(GameEngine.ResumeGame(new JsonGamePersistence(JavaSavePath)));
         Assert.Equal(GameStatus.Playing, engine.Status);
         Assert.Equal(1, engine.ActiveMazeId);
+        Assert.Equal("The Cellar", engine.ActiveMaze.Name);
         Assert.Equal(new Coordinate(0, 2), engine.Player.Location);
         Assert.Equal(3, engine.Player.Lives);
-        Assert.Equal(1, engine.CollectedAssignments);
+        Assert.Equal(1, engine.CollectedKeys);
+        Assert.Equal("Iron Cell Key", engine.ActiveMaze.Keys[0].Name);
         Assert.Equal(new Coordinate(0, 7), engine.ActiveMaze.Guards[0].Location);
         Assert.Equal(new Coordinate(2, 7), engine.ActiveMaze.Guards[0].StartingLocation);
-        Assert.Same(engine.ActiveMaze.Sets[0], engine.ActiveMaze.Assignments[0].Set);
+        Assert.Same(engine.ActiveMaze.Sets[0], engine.ActiveMaze.Keys[0].Set);
+        Assert.Contains(engine.ActiveMaze.Items, item => item is InstantPowerUp { Type: InstantPowerUpType.KeyMagnet });
 
         var persistence = new JsonGamePersistence(SavePath);
         persistence.SaveGame(new GameState(engine.ActiveMaze, 1, engine.Status));
 
-        Assert.True(JsonNode.DeepEquals(ReadJson(JavaSavePath), ReadJson(SavePath)));
+        JsonNode expected = ReadJson(JavaSavePath);
+        JsonNode maze = expected["maze"]!;
+        maze["name"] = "The Cellar";
+        maze["assignmentSets"]![0]!["name"] = "Iron";
+        maze["assignmentSets"]![1]!["name"] = "Bone";
+        maze["assignments"]![0]!["name"] = "Iron Cell Key";
+        maze["assignments"]![1]!["name"] = "Iron Gatehouse Key";
+        maze["assignments"]![2]!["name"] = "Bone Crypt Key";
+        maze["assignments"]![3]!["name"] = "Bone Vault Key";
+        Assert.True(JsonNode.DeepEquals(expected, ReadJson(SavePath)));
     }
 
     [Fact]
@@ -47,10 +59,10 @@ public sealed class PersistenceTests : IDisposable
         maze.Guards[0].Stun(12);
         maze.Guards[1].Stun(12);
         maze.Guards[2].Stun(12);
-        AssignmentSet completed = maze.Sets[0];
-        foreach (Assignment assignment in completed.Assignments)
+        KeySet completed = maze.Sets[0];
+        foreach (Key key in completed.Keys)
         {
-            completed.CollectAssignment(assignment);
+            completed.CollectKey(key);
         }
 
         completed.MarkRewardClaimed();
@@ -70,9 +82,9 @@ public sealed class PersistenceTests : IDisposable
         Assert.False(resumed.ActiveMaze.IsWall(deletedWall));
         Assert.Empty(resumed.ActiveMaze.GetItemsAt(collectedItem));
         Assert.Equal(3, resumed.ActiveMaze.Items.Count);
-        Assert.Equal(2, resumed.CollectedAssignments);
+        Assert.Equal(2, resumed.CollectedKeys);
         Assert.True(resumed.ActiveMaze.Sets[0].IsRewardClaimed);
-        Assert.All(resumed.ActiveMaze.Sets[0].Assignments, assignment => Assert.Same(resumed.ActiveMaze.Sets[0], assignment.Set));
+        Assert.All(resumed.ActiveMaze.Sets[0].Keys, key => Assert.Same(resumed.ActiveMaze.Sets[0], key.Set));
         Assert.Equal(new Coordinate(2, 5), resumed.ActiveMaze.Guards[0].Location);
         Assert.Equal(new Coordinate(2, 7), resumed.ActiveMaze.Guards[0].StartingLocation);
         Assert.Equal(10, resumed.ActiveMaze.Guards[0].StunTurnsRemaining);
@@ -123,8 +135,8 @@ public sealed class PersistenceTests : IDisposable
         var persistence = new JsonGamePersistence(SavePath);
         GameEngine engine = StartGame(persistence);
         Maze maze = engine.ActiveMaze;
-        maze.Assignments[0].Set.CollectAssignment(maze.Assignments[0]);
-        maze.Assignments[2].Set.CollectAssignment(maze.Assignments[2]);
+        maze.Keys[0].Set.CollectKey(maze.Keys[0]);
+        maze.Keys[2].Set.CollectKey(maze.Keys[2]);
         maze.MovePlayer(engine.Player, new Coordinate(5, 6));
         Assert.Equal(TurnOutcome.MazeEscaped, engine.MovePlayer(Direction.Right).Outcome);
 
@@ -161,7 +173,7 @@ public sealed class PersistenceTests : IDisposable
     [Theory]
     [InlineData("setId", 99)]
     [InlineData("found", null)]
-    public void InvalidAssignmentStateIsRejected(string member, int? value)
+    public void InvalidKeyStateIsRejected(string member, int? value)
     {
         JsonNode data = ReadJson(JavaSavePath);
         data["maze"]!["assignments"]![0]![member] = value is int number ? JsonValue.Create(number) : null;
@@ -189,7 +201,7 @@ public sealed class PersistenceTests : IDisposable
 
     private static GameEngine StartGame(IGamePersistence persistence, int lives = Player.DefaultLives)
     {
-        var engine = new GameEngine(new Player("Student", new Coordinate(0, 0), new Inventory(), lives), persistence);
+        var engine = new GameEngine(new Player("Prisoner", new Coordinate(0, 0), new Inventory(), lives), persistence);
         engine.StartMaze(1);
         return engine;
     }

@@ -27,7 +27,7 @@ internal sealed class PowerUpHandler
 
     internal void GrantSetRewards(Maze maze, Player player, List<GameEvent> events)
     {
-        foreach (AssignmentSet set in maze.Sets)
+        foreach (KeySet set in maze.Sets)
         {
             if (!set.IsComplete || set.IsRewardClaimed)
             {
@@ -49,13 +49,13 @@ internal sealed class PowerUpHandler
             case InstantPowerUpType.ExtraLife:
                 player.IncrementLife();
                 break;
-            case InstantPowerUpType.GetAssignment:
-                Assignment[] uncollected = maze.Assignments.Where(assignment => !assignment.IsFound).ToArray();
+            case InstantPowerUpType.KeyMagnet:
+                Key[] uncollected = maze.Keys.Where(key => !key.IsFound).ToArray();
                 if (uncollected.Length > 0)
                 {
-                    Assignment assignment = uncollected[random.Next(uncollected.Length)];
-                    assignment.Set.CollectAssignment(assignment);
-                    events.Add(new GameEvent(GameEventType.AssignmentCollected, assignment.Name));
+                    Key key = uncollected[random.Next(uncollected.Length)];
+                    key.Set.CollectKey(key);
+                    events.Add(new GameEvent(GameEventType.KeyCollected, key.Name));
                 }
 
                 break;

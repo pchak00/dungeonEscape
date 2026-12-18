@@ -6,8 +6,8 @@ public sealed class Maze
     private readonly List<Wall> walls = [];
     private readonly List<Guard> guards = [];
     private readonly List<IItem> items = [];
-    private readonly List<AssignmentSet> sets = [];
-    private readonly List<Assignment> assignments = [];
+    private readonly List<KeySet> sets = [];
+    private readonly List<Key> keys = [];
 
     public Maze(string name, int rowCount, int columnCount, Coordinate entrance, Coordinate exit)
     {
@@ -37,8 +37,8 @@ public sealed class Maze
     public IReadOnlyList<Wall> Walls => Array.AsReadOnly(walls.ToArray());
     public IReadOnlyList<Guard> Guards => Array.AsReadOnly(guards.ToArray());
     public IReadOnlyList<IItem> Items => Array.AsReadOnly(items.ToArray());
-    public IReadOnlyList<AssignmentSet> Sets => Array.AsReadOnly(sets.ToArray());
-    public IReadOnlyList<Assignment> Assignments => Array.AsReadOnly(assignments.ToArray());
+    public IReadOnlyList<KeySet> Sets => Array.AsReadOnly(sets.ToArray());
+    public IReadOnlyList<Key> Keys => Array.AsReadOnly(keys.ToArray());
 
     public bool IsInBounds(Coordinate location) => location.Row < RowCount && location.Column < ColumnCount;
 
@@ -141,56 +141,56 @@ public sealed class Maze
 
     public void RemoveAllItems() => items.Clear();
 
-    public void AddSet(AssignmentSet set)
+    public void AddSet(KeySet set)
     {
         ArgumentNullException.ThrowIfNull(set);
         if (set.Maze is not null)
         {
-            throw new InvalidOperationException("The assignment set is already registered in a maze.");
+            throw new InvalidOperationException("The key set is already registered in a maze.");
         }
 
         sets.Add(set);
         set.Maze = this;
     }
 
-    public void RemoveSet(AssignmentSet set)
+    public void RemoveSet(KeySet set)
     {
         RemoveAllInSet(set);
         sets.Remove(set);
         set.Maze = null;
     }
 
-    public void RemoveAllInSet(AssignmentSet set)
+    public void RemoveAllInSet(KeySet set)
     {
         ArgumentNullException.ThrowIfNull(set);
         if (!sets.Contains(set))
         {
-            throw new InvalidOperationException("The assignment set is not registered in this maze.");
+            throw new InvalidOperationException("The key set is not registered in this maze.");
         }
 
-        foreach (Assignment assignment in set.Assignments)
+        foreach (Key key in set.Keys)
         {
-            RemoveAssignment(assignment);
+            RemoveKey(key);
         }
     }
 
-    public void AddAssignment(Assignment assignment)
+    public void AddKey(Key key)
     {
-        ArgumentNullException.ThrowIfNull(assignment);
-        if (!sets.Contains(assignment.Set))
+        ArgumentNullException.ThrowIfNull(key);
+        if (!sets.Contains(key.Set))
         {
-            throw new ArgumentException("Register the assignment's set first.", nameof(assignment));
+            throw new ArgumentException("Register the key's set first.", nameof(key));
         }
 
-        EnsureWalkable(assignment.Location);
-        AddUnique(assignments, assignment);
-        assignment.Set.AddAssignment(assignment);
+        EnsureWalkable(key.Location);
+        AddUnique(keys, key);
+        key.Set.AddKey(key);
     }
 
-    public void RemoveAssignment(Assignment assignment)
+    public void RemoveKey(Key key)
     {
-        RemoveRegistered(assignments, assignment);
-        assignment.Set.RemoveAssignment(assignment);
+        RemoveRegistered(keys, key);
+        key.Set.RemoveKey(key);
     }
 
     public IReadOnlyList<Guard> GetGuardsAt(Coordinate location)
@@ -199,10 +199,10 @@ public sealed class Maze
         return Array.AsReadOnly(guards.Where(guard => guard.Location == location).ToArray());
     }
 
-    public IReadOnlyList<Assignment> GetAssignmentsAt(Coordinate location)
+    public IReadOnlyList<Key> KeyMagnetsAt(Coordinate location)
     {
         EnsureInBounds(location);
-        return Array.AsReadOnly(assignments.Where(assignment => assignment.Location == location).ToArray());
+        return Array.AsReadOnly(keys.Where(key => key.Location == location).ToArray());
     }
 
     public IReadOnlyList<IItem> GetItemsAt(Coordinate location) =>
@@ -215,7 +215,7 @@ public sealed class Maze
         EnsureInBounds(location);
         return HasPlayerAt(location)
             || guards.Any(guard => guard.Location == location)
-            || assignments.Any(assignment => assignment.Location == location)
+            || keys.Any(key => key.Location == location)
             || items.Any(item => item.Location == location);
     }
 

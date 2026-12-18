@@ -6,10 +6,10 @@ namespace DungeonEscape.Tests;
 public sealed class MazeFactoryTests
 {
     [Fact]
-    public void WinnipegMatchesJavaLayout()
+    public void CellarMatchesJavaLayout()
     {
         AssertLayout(1, """
-            University of Winnipeg
+            The Cellar
             6 x 8
             Entrance: 0,0
             Exit: 5,7
@@ -24,22 +24,22 @@ public sealed class MazeFactoryTests
             Guard: 5,0 -> 5,0 (0)
             Item: ExtraLife at 5,2
             Item: StunGuard at 0,4
-            Item: GetAssignment at 2,6
+            Item: KeyMagnet at 2,6
             Item: RemoveWall at 5,4
-            Set: 2450
-            Set: 2140
-            Assignment: 2450 / Phase 2 at 0,2
-            Assignment: 2450 / Phase 3 at 4,7
-            Assignment: 2140 / Assignment 1 at 2,3
-            Assignment: 2140 / Assignment 4 at 5,1
+            Set: Iron
+            Set: Bone
+            Key: Iron / Iron Cell Key at 0,2
+            Key: Iron / Iron Gatehouse Key at 4,7
+            Key: Bone / Bone Crypt Key at 2,3
+            Key: Bone / Bone Vault Key at 5,1
             """);
     }
 
     [Fact]
-    public void ManitobaMatchesJavaLayout()
+    public void CatacombsMatchesJavaLayout()
     {
         AssertLayout(2, """
-            University of Manitoba
+            The Catacombs
             9 x 12
             Entrance: 0,0
             Exit: 8,11
@@ -57,18 +57,18 @@ public sealed class MazeFactoryTests
             Guard: 6,0 -> 6,0 (0)
             Guard: 6,10 -> 6,10 (0)
             Item: ExtraLife at 4,1
-            Item: GetAssignment at 2,9
+            Item: KeyMagnet at 2,9
             Item: StunGuard at 0,5
             Item: RemoveWall at 6,4
-            Set: COMP 2450
-            Set: COMP 2140
-            Set: COMP 2160
-            Assignment: COMP 2450 / Phase 2 at 0,3
-            Assignment: COMP 2450 / Phase 3 at 4,5
-            Assignment: COMP 2140 / Assignment 1 at 2,2
-            Assignment: COMP 2140 / Assignment 2 at 6,7
-            Assignment: COMP 2160 / Assignment 3 at 2,11
-            Assignment: COMP 2160 / Assignment 4 at 8,3
+            Set: Iron
+            Set: Bone
+            Set: Obsidian
+            Key: Iron / Iron Cell Key at 0,3
+            Key: Iron / Iron Gatehouse Key at 4,5
+            Key: Bone / Bone Crypt Key at 2,2
+            Key: Bone / Bone Vault Key at 6,7
+            Key: Obsidian / Obsidian Shrine Key at 2,11
+            Key: Obsidian / Obsidian Vault Key at 8,3
             """);
     }
 
@@ -85,9 +85,9 @@ public sealed class MazeFactoryTests
         original.RemoveItem(removedItem);
         original.Guards[0].Location = original.Entrance;
         original.Guards[0].Stun(5);
-        original.Assignments[0].Set.CollectAssignment(original.Assignments[0]);
+        original.Keys[0].Set.CollectKey(original.Keys[0]);
         original.Sets[0].MarkRewardClaimed();
-        original.AddPlayer(new Player("Student", original.Entrance, new Inventory()));
+        original.AddPlayer(new Player("Prisoner", original.Entrance, new Inventory()));
 
         Maze rebuilt = factory.CreateMaze(mazeId);
 
@@ -95,7 +95,7 @@ public sealed class MazeFactoryTests
         Assert.NotEmpty(rebuilt.GetItemsAt(removedItem.Location));
         Assert.Equal(rebuilt.Guards[0].StartingLocation, rebuilt.Guards[0].Location);
         Assert.False(rebuilt.Guards[0].IsStunned);
-        Assert.All(rebuilt.Assignments, assignment => Assert.False(assignment.IsFound));
+        Assert.All(rebuilt.Keys, key => Assert.False(key.IsFound));
         Assert.All(rebuilt.Sets, set => Assert.False(set.IsRewardClaimed));
         Assert.Null(rebuilt.Player);
     }
@@ -160,15 +160,15 @@ public sealed class MazeFactoryTests
             lines.Add($"Item: {type} at {Format(item.Location)}");
         }
 
-        foreach (AssignmentSet set in maze.Sets)
+        foreach (KeySet set in maze.Sets)
         {
-            Assert.Equal(maze.Assignments.Where(assignment => assignment.Set == set), set.Assignments);
+            Assert.Equal(maze.Keys.Where(key => key.Set == set), set.Keys);
             lines.Add($"Set: {set.Name}");
         }
 
-        foreach (Assignment assignment in maze.Assignments)
+        foreach (Key key in maze.Keys)
         {
-            lines.Add($"Assignment: {assignment.Set.Name} / {assignment.Name} at {Format(assignment.Location)}");
+            lines.Add($"Key: {key.Set.Name} / {key.Name} at {Format(key.Location)}");
         }
 
         Assert.Equal(expected.ReplaceLineEndings("\n"), string.Join('\n', lines));

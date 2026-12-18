@@ -24,7 +24,7 @@ public sealed class PathFinderTests
     public void GuardFallsBackToALegalNeighborOrStaysIfTrapped()
     {
         var maze = new Maze("Test", 3, 3, new(0, 0), new(2, 0));
-        maze.AddPlayer(new Player("Student", maze.Entrance, new Inventory()));
+        maze.AddPlayer(new Player("Prisoner", maze.Entrance, new Inventory()));
         for (int row = 0; row < maze.RowCount; row++)
         {
             maze.AddWall(new Wall(new(row, 1)));
@@ -48,7 +48,7 @@ public sealed class PathFinderTests
     public void MazeValidationChecksObjectsEvenWhenTheExitIsReachable()
     {
         var maze = new Maze("Test", 3, 3, new(0, 0), new(2, 0));
-        var engine = new GameEngine(new Player("Student", maze.Entrance, new Inventory()));
+        var engine = new GameEngine(new Player("Prisoner", maze.Entrance, new Inventory()));
         var wall = new Wall(new(2, 1));
         maze.AddWall(new Wall(new(0, 1)));
         maze.AddWall(new Wall(new(1, 1)));

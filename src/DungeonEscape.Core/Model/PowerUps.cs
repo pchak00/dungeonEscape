@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DungeonEscape.Core.Model;
 
 public interface IItem : IMazeObject;
@@ -5,7 +7,8 @@ public interface IItem : IMazeObject;
 public enum InstantPowerUpType
 {
     ExtraLife,
-    GetAssignment
+    [JsonStringEnumMemberName("GET_ASSIGNMENT")]
+    KeyMagnet
 }
 
 public enum StoredPowerUpType

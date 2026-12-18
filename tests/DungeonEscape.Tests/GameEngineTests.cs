@@ -7,16 +7,16 @@ public sealed class GameEngineTests
 {
     [Theory]
     [InlineData(1, """
-        0,1 lives=3 assignments=0 guards=[1,7 0,3 4,0] events=[PlayerMoved]
-        0,2 lives=3 assignments=1 guards=[0,7 0,4 3,0] events=[PlayerMoved AssignmentCollected]
-        0,3 lives=3 assignments=1 guards=[1,7 0,5 2,0] events=[PlayerMoved]
-        0,4 lives=3 assignments=1 guards=[0,7 0,6 1,0] events=[PlayerMoved PowerUpCollected]
+        0,1 lives=3 keys=0 guards=[1,7 0,3 4,0] events=[PlayerMoved]
+        0,2 lives=3 keys=1 guards=[0,7 0,4 3,0] events=[PlayerMoved KeyCollected]
+        0,3 lives=3 keys=1 guards=[1,7 0,5 2,0] events=[PlayerMoved]
+        0,4 lives=3 keys=1 guards=[0,7 0,6 1,0] events=[PlayerMoved PowerUpCollected]
         """)]
     [InlineData(2, """
-        0,1 lives=3 assignments=0 guards=[2,6 3,11 6,1 5,10] events=[PlayerMoved]
-        0,2 lives=3 assignments=0 guards=[2,7 2,11 6,2 5,11] events=[PlayerMoved]
-        0,3 lives=3 assignments=1 guards=[2,8 1,11 6,3 4,11] events=[PlayerMoved AssignmentCollected]
-        0,4 lives=3 assignments=1 guards=[1,8 0,11 5,3 3,11] events=[PlayerMoved]
+        0,1 lives=3 keys=0 guards=[2,6 3,11 6,1 5,10] events=[PlayerMoved]
+        0,2 lives=3 keys=0 guards=[2,7 2,11 6,2 5,11] events=[PlayerMoved]
+        0,3 lives=3 keys=1 guards=[2,8 1,11 6,3 4,11] events=[PlayerMoved KeyCollected]
+        0,4 lives=3 keys=1 guards=[1,8 0,11 5,3 3,11] events=[PlayerMoved]
         """)]
     public void OpeningTurnsMatchTheJavaGame(int mazeId, string expected)
     {
@@ -32,7 +32,7 @@ public sealed class GameEngineTests
             string events = string.Join(' ', result.Events.Select(gameEvent => gameEvent.Type));
             Assert.Equal(
                 line,
-                $"{Format(engine.Player.Location)} lives={engine.Player.Lives} assignments={engine.CollectedAssignments} "
+                $"{Format(engine.Player.Location)} lives={engine.Player.Lives} keys={engine.CollectedKeys} "
                     + $"guards=[{guards}] events=[{events}]");
         }
     }
@@ -123,8 +123,8 @@ public sealed class GameEngineTests
         GameEngine engine = StartGameWithStunnedGuards();
         Maze maze = engine.ActiveMaze;
         var destination = new Coordinate(0, 2);
-        AssignmentSet set = maze.Sets[0];
-        set.CollectAssignment(set.Assignments[1]);
+        KeySet set = maze.Sets[0];
+        set.CollectKey(set.Keys[1]);
         maze.AddItem(new InstantPowerUp(InstantPowerUpType.ExtraLife, destination));
         var stored = new StoredPowerUp(StoredPowerUpType.StunGuard, destination);
         maze.AddItem(stored);
@@ -133,7 +133,7 @@ public sealed class GameEngineTests
         TurnResult result = engine.MovePlayer(Direction.Right);
 
         Assert.Equal(
-            [GameEventType.PlayerMoved, GameEventType.AssignmentCollected, GameEventType.PowerUpUsed,
+            [GameEventType.PlayerMoved, GameEventType.KeyCollected, GameEventType.PowerUpUsed,
                 GameEventType.PowerUpCollected, GameEventType.SetCompleted, GameEventType.RewardGranted],
             result.Events.Select(gameEvent => gameEvent.Type));
         Assert.Equal(4, engine.Player.Lives);
@@ -150,29 +150,29 @@ public sealed class GameEngineTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InstantAssignmentPowerOnlyCollectsAnUnfoundAssignment(bool allFound)
+    public void KeyMagnetOnlyCollectsAnUnfoundKey(bool allFound)
     {
         GameEngine engine = StartGameWithStunnedGuards();
         Maze maze = engine.ActiveMaze;
-        Assignment last = maze.Assignments[^1];
-        foreach (Assignment assignment in maze.Assignments)
+        Key last = maze.Keys[^1];
+        foreach (Key key in maze.Keys)
         {
-            if (allFound || assignment != last)
+            if (allFound || key != last)
             {
-                assignment.Set.CollectAssignment(assignment);
+                key.Set.CollectKey(key);
             }
         }
 
         maze.MovePlayer(engine.Player, new Coordinate(2, 5));
         TurnResult result = engine.MovePlayer(Direction.Right);
 
-        Assert.Equal(engine.TotalAssignments, engine.CollectedAssignments);
+        Assert.Equal(engine.TotalKeys, engine.CollectedKeys);
         Assert.Empty(maze.GetItemsAt(new Coordinate(2, 6)));
-        Assert.Contains(new GameEvent(GameEventType.PowerUpUsed, "GetAssignment"), result.Events);
-        Assert.Equal(allFound ? 0 : 1, result.Events.Count(gameEvent => gameEvent.Type == GameEventType.AssignmentCollected));
+        Assert.Contains(new GameEvent(GameEventType.PowerUpUsed, "KeyMagnet"), result.Events);
+        Assert.Equal(allFound ? 0 : 1, result.Events.Count(gameEvent => gameEvent.Type == GameEventType.KeyCollected));
         if (!allFound)
         {
-            Assert.Contains(new GameEvent(GameEventType.AssignmentCollected, last.Name), result.Events);
+            Assert.Contains(new GameEvent(GameEventType.KeyCollected, last.Name), result.Events);
         }
     }
 
@@ -194,12 +194,12 @@ public sealed class GameEngineTests
 
         Assert.Equal(TurnOutcome.Captured, result.Outcome);
         Assert.Equal(
-            [GameEventType.PlayerMoved, GameEventType.AssignmentCollected, GameEventType.PlayerCaptured],
+            [GameEventType.PlayerMoved, GameEventType.KeyCollected, GameEventType.PlayerCaptured],
             result.Events.Select(gameEvent => gameEvent.Type));
         Assert.Same(maze, engine.ActiveMaze);
         Assert.Equal(2, engine.Player.Lives);
         Assert.Equal(maze.Entrance, engine.Player.Location);
-        Assert.Equal(1, engine.CollectedAssignments);
+        Assert.Equal(1, engine.CollectedKeys);
         Assert.Same(powerUp, Assert.Single(engine.Player.Inventory.PowerUps));
         Assert.False(maze.IsWall(wall));
         Assert.All(maze.Guards, guard =>
@@ -216,7 +216,7 @@ public sealed class GameEngineTests
         Maze original = engine.ActiveMaze;
         Wall wall = original.Walls[0];
         original.RemoveWall(wall);
-        original.Assignments[0].Set.CollectAssignment(original.Assignments[0]);
+        original.Keys[0].Set.CollectKey(original.Keys[0]);
         original.RemoveItem(original.Items[0]);
         engine.Player.CollectPowerUp(new StoredPowerUp(StoredPowerUpType.StunGuard, original.Entrance));
         original.Guards[0].Location = new Coordinate(0, 1);
@@ -235,13 +235,13 @@ public sealed class GameEngineTests
         Assert.Equal(engine.ActiveMaze.Entrance, engine.Player.Location);
         Assert.Equal(Player.DefaultLives, engine.Player.Lives);
         Assert.True(engine.Player.Inventory.IsEmpty);
-        Assert.Equal(0, engine.CollectedAssignments);
+        Assert.Equal(0, engine.CollectedKeys);
         Assert.True(engine.ActiveMaze.IsWall(wall.Location));
         Assert.Equal(original.Items.Count + 1, engine.ActiveMaze.Items.Count);
     }
 
     [Fact]
-    public void EscapeRequiresHalfTheAssignmentsAndKeepsLivesAndInventoryInTheNextMaze()
+    public void EscapeRequiresHalfTheKeysAndKeepsLivesAndInventoryInTheNextMaze()
     {
         GameEngine engine = StartGameWithStunnedGuards(lives: 2);
         Maze maze = engine.ActiveMaze;
@@ -253,8 +253,8 @@ public sealed class GameEngineTests
 
         var carried = new StoredPowerUp(StoredPowerUpType.RemoveWall, maze.Entrance);
         engine.Player.CollectPowerUp(carried);
-        maze.Assignments[0].Set.CollectAssignment(maze.Assignments[0]);
-        maze.Assignments[2].Set.CollectAssignment(maze.Assignments[2]);
+        maze.Keys[0].Set.CollectKey(maze.Keys[0]);
+        maze.Keys[2].Set.CollectKey(maze.Keys[2]);
         maze.MovePlayer(engine.Player, nextToExit);
         int stunTurns = maze.Guards[0].StunTurnsRemaining;
 
@@ -272,7 +272,7 @@ public sealed class GameEngineTests
         Assert.Equal(2, engine.Player.Lives);
         Assert.Same(carried, Assert.Single(engine.Player.Inventory.PowerUps));
         Assert.Equal(engine.ActiveMaze.Entrance, engine.Player.Location);
-        Assert.Equal(0, engine.CollectedAssignments);
+        Assert.Equal(0, engine.CollectedKeys);
     }
 
     [Fact]
@@ -280,8 +280,8 @@ public sealed class GameEngineTests
     {
         GameEngine engine = StartGameWithStunnedGuards();
         Maze maze = engine.ActiveMaze;
-        maze.Assignments[0].Set.CollectAssignment(maze.Assignments[0]);
-        maze.Assignments[2].Set.CollectAssignment(maze.Assignments[2]);
+        maze.Keys[0].Set.CollectKey(maze.Keys[0]);
+        maze.Keys[2].Set.CollectKey(maze.Keys[2]);
         maze.Guards[0].Location = maze.Exit;
         maze.MovePlayer(engine.Player, new Coordinate(5, 6));
 
@@ -294,7 +294,7 @@ public sealed class GameEngineTests
 
     private static GameEngine StartGame(int mazeId = 1, int lives = Player.DefaultLives)
     {
-        var engine = new GameEngine(new Player("Student", new Coordinate(0, 0), new Inventory(), lives));
+        var engine = new GameEngine(new Player("Prisoner", new Coordinate(0, 0), new Inventory(), lives));
         engine.StartMaze(mazeId);
         return engine;
     }
