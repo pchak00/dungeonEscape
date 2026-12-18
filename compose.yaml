@@ -1,0 +1,32 @@
+services:
+  api:
+    build: .
+    image: ${DUNGEON_IMAGE:-dungeon-escape:local}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__DungeonEscape: Data Source=/data/dungeon-escape.sqlite;Default Timeout=5
+      ReverseProxy__KnownProxy: ${DUNGEON_KNOWN_PROXY:-}
+      OpenApi__Enabled: ${DUNGEON_OPENAPI_ENABLED:-false}
+    ports:
+      - "${DUNGEON_BIND_ADDRESS:-127.0.0.1}:${DUNGEON_PORT:-8080}:8080"
+    volumes:
+      - dungeon-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "3", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    stop_grace_period: 35s
+
+volumes:
+  dungeon-data:
