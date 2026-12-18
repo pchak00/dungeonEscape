@@ -1,3 +1,4 @@
+using DungeonEscape.Core.Generation;
 using DungeonEscape.Core.Logic;
 using DungeonEscape.Core.Model;
 using DungeonEscape.Core.Persistence;
@@ -132,6 +133,100 @@ public sealed class EnemyBehaviourTests
         Assert.Equal(1, sentinel.PatrolIndex);
         Assert.Equal(GuardTurnResult.Stayed, controller.TakeTurn(maze, wraith));
         Assert.True(wraith.SkipNextEligibleTurn);
+    }
+
+    [Fact]
+    public void CaptureResetsEnemyStateWhileKeepingPlayerProgress()
+    {
+        var engine = new GameEngine(new Player("Tester", new(0, 0), new Inventory()));
+        engine.StartProceduralDungeon(DungeonDifficulties.GetConfiguration(Difficulty.Normal), 317);
+        Maze maze = engine.ActiveMaze;
+        Guard sentinel = Assert.Single(maze.Guards, guard => guard.Type == EnemyType.Sentinel);
+        Guard hunter = Assert.Single(maze.Guards, guard => guard.Type == EnemyType.Hunter);
+        Guard wraith = Assert.Single(maze.Guards, guard => guard.Type == EnemyType.Wraith);
+        maze.MovePlayer(engine.Player, sentinel.Location);
+        controller.TakeTurn(maze, sentinel);
+        Assert.Equal(SentinelMode.Pursuit, sentinel.Mode);
+        controller.TakeTurn(maze, wraith);
+        Assert.True(wraith.SkipNextEligibleTurn);
+        sentinel.Stun(5);
+        maze.Keys[0].Set.CollectKey(maze.Keys[0]);
+
+        hunter.Location = maze.Entrance;
+        engine.Player.CollectPowerUp(new StoredPowerUp(StoredPowerUpType.StunGuard, maze.Entrance));
+        maze.MovePlayer(engine.Player, maze.Entrance);
+        Assert.Equal(TurnOutcome.Captured, engine.UseStunPowerUp(1).Outcome);
+
+        Assert.Same(maze, engine.ActiveMaze);
+        Assert.Equal(2, engine.Player.Lives);
+        Assert.Equal(1, engine.CollectedKeys);
+        Assert.All(maze.Guards, guard =>
+        {
+            Assert.Equal(guard.StartingLocation, guard.Location);
+            Assert.Equal(SentinelMode.Patrol, guard.Mode);
+            Assert.Equal(0, guard.PatrolIndex);
+            Assert.False(guard.SkipNextEligibleTurn);
+            Assert.False(guard.IsStunned);
+        });
+    }
+
+    [Fact]
+    public void SaveRestoresSentinelPursuitAndWraithCadenceAndRestartResetsThem()
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("dungeon-enemy-tests-");
+        try
+        {
+            var persistence = new JsonGamePersistence(Path.Combine(directory.FullName, "game.json"));
+            var engine = new GameEngine(new Player("Tester", new(0, 0), new Inventory()), persistence);
+            engine.StartProceduralDungeon(DungeonDifficulties.GetConfiguration(Difficulty.Normal), 317);
+            Maze maze = engine.ActiveMaze;
+            Guard sentinel = Assert.Single(maze.Guards, guard => guard.Type == EnemyType.Sentinel);
+            Guard wraith = Assert.Single(maze.Guards, guard => guard.Type == EnemyType.Wraith);
+            controller.TakeTurn(maze, sentinel);
+            Assert.Equal(1, sentinel.PatrolIndex);
+            maze.MovePlayer(engine.Player, sentinel.Location);
+            controller.TakeTurn(maze, sentinel);
+            sentinel.Stun(3);
+            controller.TakeTurn(maze, wraith);
+            maze.MovePlayer(engine.Player, maze.Entrance);
+            persistence.SaveGame(new GameState(maze, engine.Generation!, engine.Status));
+
+            GameEngine resumed = Assert.IsType<GameEngine>(GameEngine.ResumeGame(persistence));
+            Maze restored = resumed.ActiveMaze;
+            Guard restoredSentinel = Assert.Single(restored.Guards, guard => guard.Type == EnemyType.Sentinel);
+            Guard restoredWraith = Assert.Single(restored.Guards, guard => guard.Type == EnemyType.Wraith);
+            Assert.Equal(sentinel.Location, restoredSentinel.Location);
+            Assert.Equal(sentinel.PatrolRoute, restoredSentinel.PatrolRoute);
+            Assert.Equal(sentinel.DetectionRadius, restoredSentinel.DetectionRadius);
+            Assert.Equal(1, restoredSentinel.PatrolIndex);
+            Assert.Equal(3, restoredSentinel.StunTurnsRemaining);
+            Assert.Equal(SentinelMode.Pursuit, restoredSentinel.Mode);
+            Assert.Equal(wraith.Location, restoredWraith.Location);
+            Assert.True(restoredWraith.SkipNextEligibleTurn);
+            Assert.Equal(GuardTurnResult.Stayed, controller.TakeTurn(restored, restoredWraith));
+            Assert.False(restoredWraith.SkipNextEligibleTurn);
+            Assert.Equal(GuardTurnResult.Moved, controller.TakeTurn(restored, restoredWraith));
+            Assert.True(restoredWraith.SkipNextEligibleTurn);
+
+            resumed.Player.DecrementLife();
+            resumed.Player.DecrementLife();
+            restored.Guards[0].Location = restored.Entrance;
+            resumed.Player.CollectPowerUp(new StoredPowerUp(StoredPowerUpType.StunGuard, restored.Entrance));
+            Assert.Equal(TurnOutcome.Captured, resumed.UseStunPowerUp(1).Outcome);
+            Assert.NotSame(restored, resumed.ActiveMaze);
+            Assert.All(resumed.ActiveMaze.Guards, guard =>
+            {
+                Assert.Equal(guard.StartingLocation, guard.Location);
+                Assert.Equal(SentinelMode.Patrol, guard.Mode);
+                Assert.Equal(0, guard.PatrolIndex);
+                Assert.False(guard.SkipNextEligibleTurn);
+                Assert.False(guard.IsStunned);
+            });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     private static Maze CreateMaze()

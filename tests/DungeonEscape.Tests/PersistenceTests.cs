@@ -151,6 +151,53 @@ public sealed class PersistenceTests : IDisposable
     }
 
     [Fact]
+    public void ProceduralSaveResumesProgressAndLastLifeRestartsTheOriginalLayout()
+    {
+        var persistence = new JsonGamePersistence(SavePath);
+        var engine = new GameEngine(new Player("Prisoner", new Coordinate(0, 0), new Inventory(), lives: 1), persistence);
+        engine.StartGeneratedMaze(11, 16, seed: -4321);
+        Maze original = engine.ActiveMaze;
+        Wall wall = original.Walls[0];
+        IItem item = original.Items[0];
+        Guard guard = Assert.Single(original.Guards);
+        original.RemoveItem(item);
+        original.Keys[0].Set.CollectKey(original.Keys[0]);
+        guard.Stun(10);
+        engine.Player.CollectPowerUp(new StoredPowerUp(StoredPowerUpType.RemoveWall, original.Entrance));
+        Assert.Equal(TurnOutcome.Success, engine.UseRemoveWallPowerUp(wall.Location).Outcome);
+
+        GameEngine resumed = Assert.IsType<GameEngine>(GameEngine.ResumeGame(persistence));
+        Maze current = resumed.ActiveMaze;
+        Assert.Equal(GameState.GeneratedMazeId, resumed.ActiveMazeId);
+        Assert.Equal(1, resumed.CollectedKeys);
+        Assert.False(current.IsWall(wall.Location));
+        Assert.Empty(current.GetItemsAt(item.Location));
+        Assert.Equal(9, current.Guards[0].StunTurnsRemaining);
+
+        current.Guards[0].Location = current.Entrance;
+        resumed.Player.CollectPowerUp(new StoredPowerUp(StoredPowerUpType.StunGuard, current.Entrance));
+        TurnResult capture = resumed.UseStunPowerUp(1);
+        Assert.Equal(TurnOutcome.Captured, capture.Outcome);
+        Assert.Contains(new GameEvent(GameEventType.MazeRestarted), capture.Events);
+        Assert.Equal(Player.DefaultLives, resumed.Player.Lives);
+        Assert.True(resumed.Player.Inventory.IsEmpty);
+        Assert.Equal(0, resumed.CollectedKeys);
+
+        GameState restarted = Assert.IsType<GameState>(persistence.LoadGame());
+        Maze fresh = restarted.Maze;
+        Assert.Equal(-4321, restarted.GenerationSeed);
+        Assert.Equal((11, 16), (fresh.RowCount, fresh.ColumnCount));
+        Assert.Equal(original.Entrance, fresh.Player?.Location);
+        Assert.Equal(original.Exit, fresh.Exit);
+        Assert.True(fresh.IsWall(wall.Location));
+        Assert.Equal(original.Keys.Select(key => key.Location), fresh.Keys.Select(key => key.Location));
+        Assert.Equal(guard.StartingLocation, Assert.Single(fresh.Guards).Location);
+        Assert.Equal(0, fresh.Guards[0].StunTurnsRemaining);
+        Assert.Equal(original.Items.Select(powerUp => powerUp.Location).Append(item.Location).OrderBy(p => (p.Row, p.Column)),
+            fresh.Items.Select(powerUp => powerUp.Location).OrderBy(p => (p.Row, p.Column)));
+    }
+
+    [Fact]
     public void MissingSaveReturnsNoGame()
     {
         var persistence = new JsonGamePersistence(SavePath);
