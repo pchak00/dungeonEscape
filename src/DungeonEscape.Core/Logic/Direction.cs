@@ -12,7 +12,28 @@ public enum Direction
 
 internal static class GridMovement
 {
-    internal static Coordinate? GetDestination(Maze maze, Coordinate origin, Direction direction)
+    // Preserve the original BFS preference among equally short routes.
+    private static readonly Direction[] SearchOrder = [Direction.Down, Direction.Left, Direction.Up, Direction.Right];
+
+    internal static IEnumerable<Coordinate> WalkableNeighbors(Maze maze, Coordinate origin) =>
+        WalkableNeighbors(maze.RowCount, maze.ColumnCount, origin, location => !maze.IsWall(location));
+
+    internal static IEnumerable<Coordinate> WalkableNeighbors(int rows, int columns, Coordinate origin,
+        Func<Coordinate, bool> isWalkable)
+    {
+        foreach (Direction direction in SearchOrder)
+        {
+            if (GetDestination(rows, columns, origin, direction) is Coordinate neighbor && isWalkable(neighbor))
+            {
+                yield return neighbor;
+            }
+        }
+    }
+
+    internal static Coordinate? GetDestination(Maze maze, Coordinate origin, Direction direction) =>
+        GetDestination(maze.RowCount, maze.ColumnCount, origin, direction);
+
+    internal static Coordinate? GetDestination(int rows, int columns, Coordinate origin, Direction direction)
     {
         (int rowOffset, int columnOffset) = direction switch
         {
@@ -25,7 +46,7 @@ internal static class GridMovement
 
         int row = origin.Row + rowOffset;
         int column = origin.Column + columnOffset;
-        return row >= 0 && row < maze.RowCount && column >= 0 && column < maze.ColumnCount
+        return row >= 0 && row < rows && column >= 0 && column < columns
             ? new Coordinate(row, column)
             : null;
     }
