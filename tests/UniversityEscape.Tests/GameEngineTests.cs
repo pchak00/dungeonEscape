@@ -5,6 +5,38 @@ namespace UniversityEscape.Tests;
 
 public sealed class GameEngineTests
 {
+    [Theory]
+    [InlineData(1, """
+        0,1 lives=3 assignments=0 guards=[1,7 0,3 4,0] events=[PlayerMoved]
+        0,2 lives=3 assignments=1 guards=[0,7 0,4 3,0] events=[PlayerMoved AssignmentCollected]
+        0,3 lives=3 assignments=1 guards=[1,7 0,5 2,0] events=[PlayerMoved]
+        0,4 lives=3 assignments=1 guards=[0,7 0,6 1,0] events=[PlayerMoved PowerUpCollected]
+        """)]
+    [InlineData(2, """
+        0,1 lives=3 assignments=0 guards=[2,6 3,11 6,1 5,10] events=[PlayerMoved]
+        0,2 lives=3 assignments=0 guards=[2,7 2,11 6,2 5,11] events=[PlayerMoved]
+        0,3 lives=3 assignments=1 guards=[2,8 1,11 6,3 4,11] events=[PlayerMoved AssignmentCollected]
+        0,4 lives=3 assignments=1 guards=[1,8 0,11 5,3 3,11] events=[PlayerMoved]
+        """)]
+    public void OpeningTurnsMatchTheJavaGame(int mazeId, string expected)
+    {
+        GameEngine engine = StartGame(mazeId);
+        // Starting with the untouched Java layouts, move right four times in each maze.
+        foreach (string line in expected.ReplaceLineEndings("\n").Split('\n'))
+        {
+            TurnResult result = engine.MovePlayer(Direction.Right);
+            Assert.True(result.TurnConsumed);
+            Assert.Equal(TurnOutcome.Success, result.Outcome);
+
+            string guards = string.Join(' ', engine.ActiveMaze.Guards.Select(guard => Format(guard.Location)));
+            string events = string.Join(' ', result.Events.Select(gameEvent => gameEvent.Type));
+            Assert.Equal(
+                line,
+                $"{Format(engine.Player.Location)} lives={engine.Player.Lives} assignments={engine.CollectedAssignments} "
+                    + $"guards=[{guards}] events=[{events}]");
+        }
+    }
+
     [Fact]
     public void InvalidActionsPreservePositionInventoryWallsAndGuardTurns()
     {
@@ -142,6 +174,122 @@ public sealed class GameEngineTests
         {
             Assert.Contains(new GameEvent(GameEventType.AssignmentCollected, last.Name), result.Events);
         }
+    }
+
+    [Fact]
+    public void CaptureByAGuardPreservesProgressAndStopsTheOtherGuards()
+    {
+        GameEngine engine = StartGameWithStunnedGuards();
+        Maze maze = engine.ActiveMaze;
+        var wall = new Coordinate(1, 1);
+        maze.RemoveWall(maze.GetWallAt(wall));
+        var powerUp = new StoredPowerUp(StoredPowerUpType.StunGuard, maze.Entrance);
+        engine.Player.CollectPowerUp(powerUp);
+        Guard first = maze.Guards[0];
+        first.Location = new Coordinate(0, 1);
+        first.Stun(0);
+        maze.MovePlayer(engine.Player, new Coordinate(0, 3));
+
+        TurnResult result = engine.MovePlayer(Direction.Left);
+
+        Assert.Equal(TurnOutcome.Captured, result.Outcome);
+        Assert.Equal(
+            [GameEventType.PlayerMoved, GameEventType.AssignmentCollected, GameEventType.PlayerCaptured],
+            result.Events.Select(gameEvent => gameEvent.Type));
+        Assert.Same(maze, engine.ActiveMaze);
+        Assert.Equal(2, engine.Player.Lives);
+        Assert.Equal(maze.Entrance, engine.Player.Location);
+        Assert.Equal(1, engine.CollectedAssignments);
+        Assert.Same(powerUp, Assert.Single(engine.Player.Inventory.PowerUps));
+        Assert.False(maze.IsWall(wall));
+        Assert.All(maze.Guards, guard =>
+        {
+            Assert.Equal(guard.StartingLocation, guard.Location);
+            Assert.False(guard.IsStunned);
+        });
+    }
+
+    [Fact]
+    public void CaptureOnTheLastLifeRestoresTheOriginalMaze()
+    {
+        GameEngine engine = StartGameWithStunnedGuards(lives: 1);
+        Maze original = engine.ActiveMaze;
+        Wall wall = original.Walls[0];
+        original.RemoveWall(wall);
+        original.Assignments[0].Set.CollectAssignment(original.Assignments[0]);
+        original.RemoveItem(original.Items[0]);
+        engine.Player.CollectPowerUp(new StoredPowerUp(StoredPowerUpType.StunGuard, original.Entrance));
+        original.Guards[0].Location = new Coordinate(0, 1);
+
+        TurnResult result = engine.MovePlayer(Direction.Right);
+
+        Assert.Equal(TurnOutcome.Captured, result.Outcome);
+        Assert.Equal(
+            [GameEventType.PlayerMoved, GameEventType.PlayerCaptured, GameEventType.MazeRestarted],
+            result.Events.Select(gameEvent => gameEvent.Type));
+        Assert.Equal(GameStatus.Playing, engine.Status);
+        Assert.Equal(1, engine.ActiveMazeId);
+        Assert.NotSame(original, engine.ActiveMaze);
+        Assert.Null(original.Player);
+        Assert.Same(engine.Player, engine.ActiveMaze.Player);
+        Assert.Equal(engine.ActiveMaze.Entrance, engine.Player.Location);
+        Assert.Equal(Player.DefaultLives, engine.Player.Lives);
+        Assert.True(engine.Player.Inventory.IsEmpty);
+        Assert.Equal(0, engine.CollectedAssignments);
+        Assert.True(engine.ActiveMaze.IsWall(wall.Location));
+        Assert.Equal(original.Items.Count + 1, engine.ActiveMaze.Items.Count);
+    }
+
+    [Fact]
+    public void EscapeRequiresHalfTheAssignmentsAndKeepsLivesAndInventoryInTheNextMaze()
+    {
+        GameEngine engine = StartGameWithStunnedGuards(lives: 2);
+        Maze maze = engine.ActiveMaze;
+        var nextToExit = new Coordinate(5, 6);
+        maze.MovePlayer(engine.Player, nextToExit);
+        Assert.Equal(TurnOutcome.Success, engine.MovePlayer(Direction.Right).Outcome);
+        Assert.Equal(GameStatus.Playing, engine.Status);
+        Assert.Throws<InvalidOperationException>(() => engine.StartMaze(2));
+
+        var carried = new StoredPowerUp(StoredPowerUpType.RemoveWall, maze.Entrance);
+        engine.Player.CollectPowerUp(carried);
+        maze.Assignments[0].Set.CollectAssignment(maze.Assignments[0]);
+        maze.Assignments[2].Set.CollectAssignment(maze.Assignments[2]);
+        maze.MovePlayer(engine.Player, nextToExit);
+        int stunTurns = maze.Guards[0].StunTurnsRemaining;
+
+        TurnResult result = engine.MovePlayer(Direction.Right);
+        Assert.Equal(TurnOutcome.MazeEscaped, result.Outcome);
+        Assert.Contains(new GameEvent(GameEventType.MazeCompleted), result.Events);
+        Assert.Equal(GameStatus.MazeCompleted, engine.Status);
+        Assert.Equal(stunTurns, maze.Guards[0].StunTurnsRemaining);
+        Assert.Throws<InvalidOperationException>(() => engine.MovePlayer(Direction.Left));
+
+        engine.StartMaze(2);
+        Assert.Null(maze.Player);
+        Assert.Equal(2, engine.ActiveMazeId);
+        Assert.Equal(GameStatus.Playing, engine.Status);
+        Assert.Equal(2, engine.Player.Lives);
+        Assert.Same(carried, Assert.Single(engine.Player.Inventory.PowerUps));
+        Assert.Equal(engine.ActiveMaze.Entrance, engine.Player.Location);
+        Assert.Equal(0, engine.CollectedAssignments);
+    }
+
+    [Fact]
+    public void GuardOnTheExitCapturesBeforeVictoryEvenWhenStunned()
+    {
+        GameEngine engine = StartGameWithStunnedGuards();
+        Maze maze = engine.ActiveMaze;
+        maze.Assignments[0].Set.CollectAssignment(maze.Assignments[0]);
+        maze.Assignments[2].Set.CollectAssignment(maze.Assignments[2]);
+        maze.Guards[0].Location = maze.Exit;
+        maze.MovePlayer(engine.Player, new Coordinate(5, 6));
+
+        TurnResult result = engine.MovePlayer(Direction.Right);
+
+        Assert.Equal(TurnOutcome.Captured, result.Outcome);
+        Assert.Equal(GameStatus.Playing, engine.Status);
+        Assert.DoesNotContain(new GameEvent(GameEventType.MazeCompleted), result.Events);
     }
 
     private static GameEngine StartGame(int mazeId = 1, int lives = Player.DefaultLives)

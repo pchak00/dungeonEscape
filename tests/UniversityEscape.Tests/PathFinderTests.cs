@@ -44,4 +44,19 @@ public sealed class PathFinderTests
         Assert.Equal(guard.StartingLocation, guard.Location);
     }
 
+    [Fact]
+    public void MazeValidationChecksObjectsEvenWhenTheExitIsReachable()
+    {
+        var maze = new Maze("Test", 3, 3, new(0, 0), new(2, 0));
+        var engine = new GameEngine(new Player("Student", maze.Entrance, new Inventory()));
+        var wall = new Wall(new(2, 1));
+        maze.AddWall(new Wall(new(0, 1)));
+        maze.AddWall(new Wall(new(1, 1)));
+        maze.AddWall(wall);
+        maze.AddItem(new InstantPowerUp(InstantPowerUpType.ExtraLife, new(0, 2)));
+
+        Assert.False(engine.IsMazeValid(maze, maze.Entrance));
+        maze.RemoveWall(wall);
+        Assert.True(engine.IsMazeValid(maze, maze.Entrance));
+    }
 }
