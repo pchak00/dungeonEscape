@@ -277,11 +277,7 @@ public sealed class GameEngine
         events.Add(new GameEvent(GameEventType.PlayerCaptured));
         if (Player.Lives == 1)
         {
-            Maze freshMaze = CreateRestartMaze(maze);
-            ValidateInitialMaze(freshMaze);
-            AttachPlayer(freshMaze);
-            Player.ClearInventory();
-            Player.ResetLives(Generation?.Configuration.StartingLives ?? Player.DefaultLives);
+            ResetMaze(maze);
             events.Add(new GameEvent(GameEventType.MazeRestarted));
         }
         else
@@ -295,6 +291,23 @@ public sealed class GameEngine
         }
 
         return new TurnResult(TurnOutcome.Captured, events);
+    }
+
+    /// <summary>Restores the current dungeon's initial layout, inventory, and starting lives.</summary>
+    public void RestartMaze()
+    {
+        ResetMaze(ActiveMaze);
+        Autosave();
+    }
+
+    private void ResetMaze(Maze maze)
+    {
+        Maze freshMaze = CreateRestartMaze(maze);
+        ValidateInitialMaze(freshMaze);
+        AttachPlayer(freshMaze);
+        Player.ClearInventory();
+        Player.ResetLives(Generation?.Configuration.StartingLives ?? Player.DefaultLives);
+        Status = GameStatus.Playing;
     }
 
     private Maze CreateRestartMaze(Maze maze)
