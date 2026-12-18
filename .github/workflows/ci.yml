@@ -48,3 +48,18 @@ jobs:
             ([.problems[]?, .projects[]?.problems[]?] | length == 0) and
             ([.projects[].frameworks[]? | (.topLevelPackages[]?, .transitivePackages[]?) | .vulnerabilities[]?] | length == 0)
           ' artifacts/nuget-audit.json || { cat artifacts/nuget-audit.json; exit 1; }
+
+      - name: Verify EF Core migrations
+        run: |
+          dotnet tool restore
+          ConnectionStrings__DungeonEscape="Data Source=$RUNNER_TEMP/dungeon-ci.sqlite" \
+            dotnet ef migrations has-pending-model-changes --project src/DungeonEscape.Api --configuration Release --no-build
+
+      - name: Upload verification artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-results-coverage-and-audit
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,4 +1,55 @@
+# .NET build and test output
 [Bb]in/
 [Oo]bj/
-game.json
 [Tt]est[Rr]esults/
+artifacts/
+coverage/
+coverage.*.xml
+*.coverage
+*.coveragexml
+*.trx
+
+# Local saves, databases, and backups
+game.json
+game.json.*
+saves/
+backups/
+dungeon-escape-backups/
+*.sqlite
+*.sqlite-*
+*.sqlite.*
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
+*.db
+*.db-*
+*.db.*
+*.bak
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+appsettings.Development.json
+secrets.json
+credentials.env
+.aws/
+*.pem
+*.key
+*.pfx
+*.p12
+
+# IDE and temporary files
+.idea/
+.vs/
+.vscode/
+*.iws
+*.iml
+*.suo
+*.user
+*.tmp
+*.swp
+*.log
+.DS_Store
