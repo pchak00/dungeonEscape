@@ -44,6 +44,23 @@ public sealed class RequestProtectionTests
         Assert.Empty(await History(client, valid));
     }
 
+    [Fact]
+    public async Task CreationRateLimitDoesNotThrottleAnExistingGameTurn()
+    {
+        await using var host = new SqliteTestHost();
+        using HttpClient client = host.CreateClient();
+        GameSnapshot first = await Create(client, Easy);
+        for (int i = 1; i < 16; i++)
+        {
+            await Create(client, Easy);
+        }
+        using HttpResponseMessage throttled = await Post(client, "/api/games", new CreateGameRequest("Explorer", Easy));
+        await AssertProblem(throttled, HttpStatusCode.TooManyRequests, "rate-limit");
+        Assert.NotNull(throttled.Headers.RetryAfter?.Delta);
+        Assert.True(throttled.Headers.CacheControl?.NoStore);
+        Assert.Equal(1, (await Move(client, first, Direction.Right)).Revision);
+    }
+
     private sealed class ThrowingGenerator : IDungeonGenerator
     {
         internal string? Message { get; set; }
