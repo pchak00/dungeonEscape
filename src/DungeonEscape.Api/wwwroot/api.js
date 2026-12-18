@@ -30,6 +30,8 @@ export const api = {
     difficulties: () => request("/api/difficulties"),
     create: body => request("/api/games", "POST", body),
     read: id => request(gamePath(id)),
+    leaderboard: filters => request("/api/leaderboard?" + new URLSearchParams(filters)),
+    history: (id, offset, limit) => request(gamePath(id) + "/history?" + new URLSearchParams({ offset, limit })),
     action: (id, action, body) => request(gamePath(id) + "/" + action, "POST", body),
     end: (id, revision) => request(gamePath(id) + "?expectedRevision=" + revision, "DELETE")
 };

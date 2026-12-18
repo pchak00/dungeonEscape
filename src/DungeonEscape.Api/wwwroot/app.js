@@ -1,6 +1,8 @@
 import { api, ApiError } from "./api.js";
 import { algorithmName, capitalize, eventMessage, renderBoard } from "./presentation.js";
 
+import { hideRecords, showRecords } from "./records.js";
+
 const byId = id => document.getElementById(id);
 const menu = byId("menu");
 const game = byId("game");
@@ -23,6 +25,7 @@ let choosingNext = false;
 let targeting = null;
 let confirmAction = null;
 let recentEvents = [];
+let recordsOrigin = "menu";
 
 function readActiveId() {
     try {
@@ -127,6 +130,7 @@ async function loadCatalog() {
 }
 
 function showMenu(next = false) {
+    hideRecords();
     choosingNext = next;
     targeting = null;
     game.hidden = true;
@@ -144,10 +148,46 @@ function showMenu(next = false) {
 }
 
 function showGame() {
+    hideRecords();
     choosingNext = false;
     game.hidden = false;
     menu.hidden = true;
     drawGame();
+}
+
+function openRecords(history) {
+    if (busy) return;
+    recordsOrigin = game.hidden ? "menu" : "game";
+    menu.hidden = true;
+    game.hidden = true;
+    setNotice();
+    byId("subtitle").textContent = history ? "Completed dungeons in this session" : "Official procedural dungeons";
+    showRecords(history ? activeId : null);
+}
+
+function drawCompletion(context) {
+    const completed = state.status === "mazeCompleted";
+    byId("completion").hidden = !completed;
+    if (!completed) return;
+
+    byId("final-score").textContent = new Intl.NumberFormat().format(state.finalScore);
+    const values = [
+        ["Keys", state.collectedKeys + " / " + state.requiredKeys],
+        ["Turns", state.turnCount],
+        ["Captures", state.captureCount],
+        ["Lives", state.player.lives],
+        [state.difficulty ? "Difficulty" : "Mode", context]
+    ];
+    if (state.seed !== null) values.push(["Seed", state.seed]);
+    byId("completion-details").replaceChildren(...values.map(([label, value]) => {
+        const item = document.createElement("div");
+        const name = document.createElement("dt");
+        const text = document.createElement("dd");
+        name.textContent = label;
+        text.textContent = value;
+        item.append(name, text);
+        return item;
+    }));
 }
 
 function inventoryCount(type) {
@@ -157,6 +197,7 @@ function inventoryCount(type) {
 function drawGame() {
     const context = state.difficulty ? capitalize(state.difficulty) : state.mode === "classic" ? "Classic" : "Predefined";
     byId("subtitle").textContent = state.dungeonName + " · " + context;
+    drawCompletion(context);
     const lives = byId("lives");
     lives.textContent = "♥".repeat(Math.min(state.player.lives, 5));
     lives.setAttribute("aria-label", state.player.lives + " lives");
@@ -271,17 +312,18 @@ async function handleActionError(error) {
         return;
     }
     if (!(error instanceof ApiError) || error.status >= 500) {
-        requireSync();
+        requireSync(error instanceof ApiError && error.code === "persistence-unavailable"
+            ? error.message : undefined);
         return;
     }
     setNotice(error.message);
 }
 
-function requireSync() {
+function requireSync(message = "The action result is unknown. Refresh the state before sending another action.") {
     needsSync = true;
     targeting = null;
     if (state) showGame();
-    setNotice("The action result is unknown. Refresh the state before sending another action.");
+    setNotice(message);
     updateControls();
 }
 
@@ -354,6 +396,11 @@ form.addEventListener("submit", event => {
     });
 });
 
+byId("menu-leaderboard").addEventListener("click", () => openRecords(false));
+byId("game-leaderboard").addEventListener("click", () => openRecords(false));
+byId("menu-history").addEventListener("click", () => openRecords(true));
+byId("game-history").addEventListener("click", () => openRecords(true));
+byId("records-back").addEventListener("click", () => recordsOrigin === "game" && state ? showGame() : showMenu());
 byId("continue").addEventListener("click", () => void exclusive(() => loadGame(true)));
 byId("reload-catalog").addEventListener("click", () => void exclusive(loadCatalog));
 byId("refresh-state").addEventListener("click", () => void exclusive(() => loadGame(true)));

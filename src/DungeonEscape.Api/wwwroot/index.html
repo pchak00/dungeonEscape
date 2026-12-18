@@ -19,7 +19,11 @@
         <section id="menu" aria-labelledby="menu-title">
             <div id="continue-panel" class="continue-panel" hidden>
                 <button id="continue" class="primary" type="button">Continue game</button>
+                <button id="menu-history" class="quiet" type="button">Run history</button>
                 <button id="end-session" class="quiet" type="button">End session</button>
+            </div>
+            <div class="menu-links">
+                <button id="menu-leaderboard" class="quiet" type="button">Leaderboard</button>
             </div>
             <div class="menu-layout">
                 <form id="game-form" aria-labelledby="menu-title">
@@ -72,6 +76,17 @@
                 <div class="stat"><span>Turn</span> <strong id="turn-count"></strong></div>
                 <div id="seed-stat" class="stat"><span>Seed</span> <strong id="seed-value"></strong></div>
             </div>
+            <section id="completion" class="completion" aria-labelledby="completion-title" hidden>
+                <div class="completion-heading">
+                    <h2 id="completion-title">You escaped!</h2>
+                    <div class="completion-score"><strong id="final-score"></strong> points</div>
+                </div>
+                <dl id="completion-details" class="completion-details"></dl>
+                <div class="form-actions">
+                    <button id="game-leaderboard" class="quiet" type="button">Leaderboard</button>
+                    <button id="game-history" class="quiet" type="button">Run history</button>
+                </div>
+            </section>
             <div class="play-layout">
                 <div class="play-area">
                     <div id="board-frame" class="board-frame">
@@ -120,6 +135,30 @@
                     <button id="return-menu" class="quiet" type="button">Menu</button>
                 </div>
             </footer>
+        </section>
+        <section id="records" class="records" aria-labelledby="records-title" hidden>
+            <div class="records-heading">
+                <h2 id="records-title">Leaderboard</h2>
+                <button id="records-back" class="quiet" type="button">Back</button>
+            </div>
+            <form id="leaderboard-filters" class="records-filters">
+                <label>Difficulty <select id="rank-difficulty">
+                    <option value="">All difficulties</option>
+                    <option value="easy">Easy</option>
+                    <option value="normal">Normal</option>
+                    <option value="hard">Hard</option>
+                </select></label>
+                <label>Seed <input id="rank-seed" type="number" step="1" min="-2147483648" max="2147483647" placeholder="Any seed"></label>
+                <button type="submit" class="primary">Filter</button>
+            </form>
+            <p id="records-status" class="records-status" role="status"></p>
+            <div id="records-table" class="records-table" hidden>
+                <table aria-labelledby="records-title"><thead></thead><tbody></tbody></table>
+            </div>
+            <div id="history-pages" class="form-actions" hidden>
+                <button id="history-previous" class="quiet" type="button">Previous</button>
+                <button id="history-next" class="quiet" type="button">Next</button>
+            </div>
         </section>
     </main>
 
