@@ -27,6 +27,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IDungeonGenerator, ProceduralDungeonGenerator>();
 builder.Services.AddSingleton<GameEngineFactory>();
 builder.Services.AddSingleton<GameSessionManager>();
+builder.Services.AddSingleton<CompletedRuns>();
 builder.Services.AddHostedService<SessionExpiryService>();
 builder.Services.AddOptions<GameSessionOptions>().BindConfiguration("Sessions")
     .Validate(options => options.MaximumSessions > 0 && options.IdleTimeout > TimeSpan.Zero
@@ -66,6 +67,7 @@ app.MapOpenApi();
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok"))).WithName("GetHealth");
 app.MapCatalog();
 app.MapGames();
+app.MapLeaderboard();
 
 await app.MigrateGameDatabaseAsync();
 
