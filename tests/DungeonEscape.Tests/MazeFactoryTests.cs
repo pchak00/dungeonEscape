@@ -6,7 +6,7 @@ namespace DungeonEscape.Tests;
 public sealed class MazeFactoryTests
 {
     [Fact]
-    public void CellarMatchesJavaLayout()
+    public void CellarMatchesOriginalLayout()
     {
         AssertLayout(1, """
             The Cellar
@@ -36,7 +36,7 @@ public sealed class MazeFactoryTests
     }
 
     [Fact]
-    public void CatacombsMatchesJavaLayout()
+    public void CatacombsMatchesOriginalLayout()
     {
         AssertLayout(2, """
             The Catacombs
