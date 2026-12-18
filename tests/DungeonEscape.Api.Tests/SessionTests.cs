@@ -12,8 +12,13 @@ using static DungeonEscape.Api.Tests.ApiTestSupport;
 
 namespace DungeonEscape.Api.Tests;
 
-public sealed class SessionTests(WebApplicationFactory<Program> host) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class SessionTests : IAsyncLifetime
 {
+    private readonly SqliteTestHost host = new();
+
+    public Task InitializeAsync() => Task.CompletedTask;
+    public Task DisposeAsync() => host.DisposeAsync().AsTask();
+
     [Fact]
     public async Task GamesWithTheSameSeedHaveIndependentProgress()
     {
@@ -122,15 +127,17 @@ public sealed class SessionTests(WebApplicationFactory<Program> host) : IClassFi
     }
 
     [Fact]
-    public async Task InactivityExpiresSessionsAndReclaimsCapacity()
+    public async Task IdleEvictionReclaimsCapacityWithoutExpiringTheDurableGame()
     {
         var clock = new ManualClock();
-        using WebApplicationFactory<Program> limitedHost = host.WithWebHostBuilder(builder =>
+        using var databaseHost = new SqliteTestHost();
+        using WebApplicationFactory<Program> limitedHost = databaseHost.WithWebHostBuilder(builder =>
         {
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Sessions:MaximumSessions"] = "1",
-                ["Sessions:IdleTimeout"] = "00:01:00"
+                ["Sessions:IdleTimeout"] = "00:01:00",
+                ["Sessions:DurableRetention"] = "00:02:00"
             }));
             builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock)));
         });
@@ -150,13 +157,132 @@ public sealed class SessionTests(WebApplicationFactory<Program> host) : IClassFi
         clock.Advance(TimeSpan.FromMinutes(1));
         GameSnapshot next = await Create(client);
         Assert.NotEqual(first.GameId, next.GameId);
+        using HttpResponseMessage deleted = await client.DeleteAsync(GamePath(next, "?expectedRevision=0"));
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        GameSnapshot reloaded = await Read(client, first);
+        Assert.Equal(first.Player, reloaded.Player);
+        Assert.Equal(first.Revision, reloaded.Revision);
+        Assert.Equal(first.RunId, reloaded.RunId);
+
+        clock.Advance(TimeSpan.FromMinutes(2));
         using HttpResponseMessage expired = await client.GetAsync(GamePath(first));
         await AssertProblem(expired, HttpStatusCode.NotFound, "game-not-found");
-
-        clock.Advance(TimeSpan.FromMinutes(1));
-        using HttpResponseMessage idle = await client.GetAsync(GamePath(next));
-        await AssertProblem(idle, HttpStatusCode.NotFound, "game-not-found");
         await Create(client);
+    }
+
+    [Fact]
+    public async Task DurableSweepKeepsARequestThatWasAdmittedBeforeExpiration()
+    {
+        var clock = new ManualClock();
+        using var generator = new BlockingGenerator();
+        using WebApplicationFactory<Program> limitedHost = host.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Sessions:IdleTimeout"] = "00:00:01",
+                ["Sessions:DurableRetention"] = "00:00:02",
+                ["Sessions:SweepInterval"] = "00:00:01"
+            }));
+            builder.ConfigureTestServices(services =>
+            {
+                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+                services.Replace(ServiceDescriptor.Singleton<IDungeonGenerator>(generator));
+            });
+        });
+        using HttpClient client = limitedHost.CreateClient();
+        GameSnapshot active = await Create(client, Easy);
+        GameSnapshot idle = await Create(client);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        generator.Block();
+
+        Task<HttpResponseMessage> action = Task.Run(() =>
+            Post(client, GamePath(active, "/restart"), new RestartRequest(active.Revision)));
+        try
+        {
+            await generator.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            clock.Advance(TimeSpan.FromSeconds(2));
+            using var connection = SqliteTestQueries.Open(host);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            while (SqliteTestQueries.Scalar<long>(connection, "SELECT count(*) FROM GameSessions WHERE TokenHash = $hash",
+                ("$hash", SqliteTestQueries.TokenHash(idle))) != 0)
+            {
+                await Task.Delay(25, timeout.Token);
+            }
+            Assert.Equal(1L, SqliteTestQueries.Scalar<long>(connection, "SELECT count(*) FROM GameSessions WHERE TokenHash = $hash",
+                ("$hash", SqliteTestQueries.TokenHash(active))));
+        }
+        finally
+        {
+            generator.Release();
+        }
+
+        using HttpResponseMessage response = await action.WaitAsync(TimeSpan.FromSeconds(10));
+        GameSnapshot committed = await ReadSnapshot(response);
+        Assert.Equal(clock.GetUtcNow(), committed.LastAccessedAt);
+        Assert.Equal(active.Revision + 1, (await Read(client, committed)).Revision);
+    }
+
+    [Fact]
+    public async Task ConcurrentCreatesNeverExceedTheSessionCapacity()
+    {
+        using WebApplicationFactory<Program> limitedHost = host.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Sessions:MaximumSessions"] = "2"
+            })));
+        using HttpClient client = limitedHost.CreateClient();
+        HttpResponseMessage[] results = await Task.WhenAll(Enumerable.Range(0, 8).Select(i =>
+            Post(client, "/api/games", new CreateGameRequest("Explorer " + i, Easy))));
+        try
+        {
+            Assert.Equal(2, results.Count(response => response.StatusCode == HttpStatusCode.Created));
+            foreach (HttpResponseMessage response in results.Where(response => response.StatusCode != HttpStatusCode.Created))
+            {
+                await AssertProblem(response, HttpStatusCode.ServiceUnavailable, "session-capacity");
+            }
+            using var connection = SqliteTestQueries.Open(host);
+            Assert.Equal(2L, SqliteTestQueries.Scalar<long>(connection, "SELECT count(*) FROM GameSessions"));
+        }
+        finally
+        {
+            foreach (HttpResponseMessage result in results)
+            {
+                result.Dispose();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentDeleteAndMoveCanOnlyApplyOneRevision()
+    {
+        using HttpClient client = host.CreateClient();
+        GameSnapshot initial = await Create(client);
+        using var start = new Barrier(2);
+        Task<HttpResponseMessage> delete = Task.Run(async () =>
+        {
+            Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(5)));
+            return await client.DeleteAsync(GamePath(initial, "?expectedRevision=0"));
+        });
+        Task<HttpResponseMessage> move = Task.Run(async () =>
+        {
+            Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(5)));
+            return await Post(client, GamePath(initial, "/move"), new MoveRequest(Direction.Right, 0));
+        });
+
+        using HttpResponseMessage deletion = await delete;
+        using HttpResponseMessage movement = await move;
+        if (deletion.StatusCode == HttpStatusCode.NoContent)
+        {
+            await AssertProblem(movement, HttpStatusCode.NotFound, "game-not-found");
+            using HttpResponseMessage missing = await client.GetAsync(GamePath(initial));
+            await AssertProblem(missing, HttpStatusCode.NotFound, "game-not-found");
+        }
+        else
+        {
+            await AssertProblem(deletion, HttpStatusCode.Conflict, "stale-revision");
+            Assert.Equal(1, (await ReadSnapshot(movement)).Revision);
+            Assert.Equal(1, (await Read(client, initial)).Revision);
+        }
     }
 
     private sealed class BlockingGenerator : IDungeonGenerator, IDisposable

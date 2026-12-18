@@ -1,21 +1,28 @@
+using System.Text.Json;
+using DungeonEscape.Api.Persistence;
+using DungeonEscape.Core.Generation;
+using DungeonEscape.Core.Persistence;
+using DungeonEscape.Core.Scoring;
 using DungeonEscape.Api.Contracts;
 using DungeonEscape.Core.Logic;
 using DungeonEscape.Core.Model;
 
 namespace DungeonEscape.Api.Services;
 
-internal sealed class GameSession(string id, GameEngine engine, DungeonSelection selection,
-    PathfindingAlgorithm pathfinding, DateTimeOffset createdAt)
+internal sealed class GameSession(string token, GameEngine engine, GameSessionRow row, GameplayEvent[] events,
+    DateTime nowUtc)
 {
-    private long turnCount;
-    private GameplayEvent[] events = [];
+    internal CompletedRunRow? CompletedRun { get; private set; }
 
-    internal string Id { get; } = id;
-    private DateTimeOffset CreatedAt { get; } = createdAt;
-    internal SemaphoreSlim Gate { get; } = new(1, 1);
-    internal bool Removed { get; set; }
-    internal DateTimeOffset LastAccessedAt { get; set; } = createdAt;
-    internal long Revision { get; private set; }
+    internal void SaveSnapshot(DateTime savedUtc)
+    {
+        row.Snapshot = GameStateJson.Serialize(engine.CaptureState());
+        row.SnapshotVersion = SessionSnapshot.Version;
+        row.Status = engine.Status;
+        row.EventsJson = JsonSerializer.Serialize(events);
+        row.LastAccessedUtc = savedUtc;
+        row.LastUpdatedUtc = savedUtc;
+    }
 
     internal GameOperation Move(Direction? direction)
     {
@@ -49,10 +56,10 @@ internal sealed class GameSession(string id, GameEngine engine, DungeonSelection
     internal GameOperation Restart()
     {
         engine.RestartMaze();
-        turnCount = 0;
-        Revision++;
+        BeginRun();
+        row.Revision++;
         events = [new GameplayEvent(GameEventType.MazeRestarted, "manual")];
-        return new GameOperation(Snapshot());
+        return new GameOperation();
     }
 
     internal GameOperation NextDungeon(DungeonSelection? next)
@@ -68,11 +75,12 @@ internal sealed class GameSession(string id, GameEngine engine, DungeonSelection
         }
 
         GameEngineFactory.StartDungeon(engine, next!);
-        selection = next!;
-        turnCount = 0;
-        Revision++;
+        row.Mode = next!.Mode!.Value;
+        row.Difficulty = next.Difficulty;
+        BeginRun();
+        row.Revision++;
         events = [];
-        return new GameOperation(Snapshot());
+        return new GameOperation();
     }
 
     internal GameSnapshot Snapshot()
@@ -80,17 +88,17 @@ internal sealed class GameSession(string id, GameEngine engine, DungeonSelection
         Maze maze = engine.ActiveMaze;
         Player player = engine.Player;
         Inventory inventory = player.Inventory;
-        return new GameSnapshot(Id, Revision, engine.Status, maze.Name, selection.Mode!.Value, selection.DungeonId,
-            selection.Difficulty, engine.GenerationSeed, pathfinding, maze.RowCount, maze.ColumnCount,
+        return new GameSnapshot(token, row.Revision, engine.Status, maze.Name, row.Mode, DungeonId,
+            row.Difficulty, engine.GenerationSeed, row.Pathfinding, maze.RowCount, maze.ColumnCount,
             maze.Walls.Select(wall => Position(wall.Location)).ToArray(), Position(maze.Entrance), Position(maze.Exit),
             engine.MeetsExitRequirement, new PlayerSnapshot(player.Name, Position(player.Location), player.Lives),
             engine.CollectedKeys, engine.RequiredKeys, engine.TotalKeys,
             maze.Keys.Where(key => !key.IsFound).Select(key => new KeySnapshot(key.Name, Position(key.Location))).ToArray(),
             maze.Guards.Select((guard, index) => new GuardSnapshot(index + 1, guard.Type, Position(guard.Location),
                 guard.StunTurnsRemaining, guard.Type == EnemyType.Sentinel ? guard.Mode : null)).ToArray(),
-            maze.Items.Select(ToGroundPowerUp).ToArray(),
+            maze.Items.OrderBy(item => item.Location.Row).ThenBy(item => item.Location.Column).Select(ToGroundPowerUp).ToArray(),
             Enum.GetValues<StoredPowerUpType>().Select(type => new InventoryItem(type, inventory.CountPowerUps(type))).ToArray(),
-            turnCount, events, CreatedAt, LastAccessedAt);
+            row.TurnCount, events, AsUtc(row.CreatedUtc), AsUtc(row.LastAccessedUtc), row.CurrentRunId, row.CaptureCount, row.FinalScore);
     }
 
     private GameOperation FinishTurn(TurnResult result)
@@ -108,11 +116,69 @@ internal sealed class GameSession(string id, GameEngine engine, DungeonSelection
             };
         }
 
-        turnCount++;
-        Revision++;
+        row.TurnCount++;
+        row.Revision++;
+        if (result.Outcome == TurnOutcome.Captured)
+        {
+            row.CaptureCount++;
+            if (result.Events.Any(item => item.Type == GameEventType.MazeRestarted))
+            {
+                BeginRun();
+            }
+        }
+        else if (result.Outcome == TurnOutcome.MazeEscaped)
+        {
+            CompletedRun = RecordEscape();
+        }
+
         events = result.Events.Select(item => new GameplayEvent(item.Type, item.Data)).ToArray();
-        return new GameOperation(Snapshot());
+        return new GameOperation();
     }
+
+    private int? DungeonId => row.Mode == DungeonMode.Predefined ? engine.ActiveMazeId : null;
+
+    private void BeginRun()
+    {
+        row.CurrentRunId = Guid.NewGuid();
+        row.TurnCount = 0;
+        row.CaptureCount = 0;
+        row.FinalScore = null;
+    }
+
+    private CompletedRunRow RecordEscape()
+    {
+        long score = RunScoring.Calculate(engine.CollectedKeys, engine.Player.Lives,
+            row.TurnCount, row.CaptureCount, row.Difficulty);
+        row.FinalScore = score;
+        DungeonConfiguration? configuration = engine.Generation?.Configuration;
+        return new CompletedRunRow
+        {
+            RunId = row.CurrentRunId,
+            SessionId = row.Id,
+            PlayerName = engine.Player.Name,
+            DungeonName = engine.ActiveMaze.Name,
+            DungeonId = DungeonId,
+            Mode = row.Mode,
+            Difficulty = row.Difficulty,
+            Seed = engine.GenerationSeed,
+            GenerationConfiguration = configuration is not null
+                ? JsonSerializer.Serialize(configuration)
+                : JsonSerializer.Serialize(new { DungeonId, engine.ActiveMaze.RowCount, engine.ActiveMaze.ColumnCount }),
+            ScoringVersion = RunScoring.Version,
+            Pathfinding = row.Pathfinding,
+            CollectedKeys = engine.CollectedKeys,
+            RequiredKeys = engine.RequiredKeys,
+            TurnCount = row.TurnCount,
+            CaptureCount = row.CaptureCount,
+            RemainingLives = engine.Player.Lives,
+            Score = score,
+            Ranked = row.Mode == DungeonMode.Procedural && row.Difficulty is { } difficulty
+                && configuration == DungeonDifficulties.GetConfiguration(difficulty),
+            CompletedUtc = nowUtc
+        };
+    }
+
+    private static DateTimeOffset AsUtc(DateTime timestamp) => DateTime.SpecifyKind(timestamp, DateTimeKind.Utc);
 
     private static GameOperation DungeonCompleted() =>
         GameOperation.Conflict("dungeon-completed", "This dungeon is complete. Restart it or choose another.");

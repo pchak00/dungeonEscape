@@ -11,14 +11,19 @@ internal sealed class BadRequestHandler : IExceptionHandler
             return false;
         }
 
-        string detail = badRequest.StatusCode switch
+        await InvalidRequest(badRequest.StatusCode).ExecuteAsync(context);
+        return true;
+    }
+
+    internal static IResult InvalidRequest(int statusCode)
+    {
+        string detail = statusCode switch
         {
             StatusCodes.Status413PayloadTooLarge => "The request body is too large.",
             StatusCodes.Status415UnsupportedMediaType => "Send the request body as application/json.",
             _ => "Check the JSON body and request parameters."
         };
-        await Results.Problem(statusCode: badRequest.StatusCode, detail: detail,
-            extensions: new Dictionary<string, object?> { ["code"] = "invalid-request" }).ExecuteAsync(context);
-        return true;
+        return Results.Problem(statusCode: statusCode, detail: detail,
+            extensions: new Dictionary<string, object?> { ["code"] = "invalid-request" });
     }
 }

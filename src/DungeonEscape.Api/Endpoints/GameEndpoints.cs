@@ -9,18 +9,20 @@ internal static class GameEndpoints
     {
         RouteGroupBuilder group = app.MapGroup("/api/games").WithTags("Game sessions");
 
-        group.MapPost("", (CreateGameRequest request, GameSessionManager sessions) =>
+        group.MapPost("", async (CreateGameRequest request, GameSessionManager sessions, CancellationToken cancellationToken) =>
         {
-            GameOperation operation = sessions.Create(request);
+            GameOperation operation = await sessions.CreateAsync(request, cancellationToken);
             return operation.State is { } state
                 ? Results.Created($"/api/games/{state.GameId}", state)
                 : ToResult(operation);
-        }).WithName("CreateGame").Produces<GameSnapshot>(StatusCodes.Status201Created)
-            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        }).WithName("CreateGame")
+            .Produces<GameSnapshot>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapGet("/{gameId}", async (string gameId, GameSessionManager sessions, CancellationToken cancellationToken) =>
             ToResult(await sessions.ReadAsync(gameId, cancellationToken)))
-            .WithName("GetGame").Produces<GameSnapshot>().ProducesProblem(StatusCodes.Status404NotFound);
+            .WithName("GetGame").Produces<GameSnapshot>().ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapPost("/{gameId}/move", async (string gameId, MoveRequest request, GameSessionManager sessions,
             CancellationToken cancellationToken) => ToResult(await sessions.MoveAsync(gameId, request, cancellationToken)))
@@ -42,14 +44,14 @@ internal static class GameEndpoints
             CancellationToken cancellationToken) => ToResult(await sessions.DeleteAsync(gameId, expectedRevision, cancellationToken)))
             .WithName("DeleteGame").Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
     }
 
     private static RouteHandlerBuilder WithActionResponses(this RouteHandlerBuilder endpoint) =>
         endpoint.Produces<GameSnapshot>().ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-    private static IResult ToResult(GameOperation operation)
+    internal static IResult ToResult(GameOperation operation)
     {
         if (operation.Problem is { } problem)
         {

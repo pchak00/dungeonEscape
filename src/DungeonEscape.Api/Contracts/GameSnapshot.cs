@@ -17,4 +17,5 @@ public sealed record GameSnapshot(string GameId, long Revision, GameStatus Statu
     int Rows, int Columns, IReadOnlyList<Cell> Walls, Cell Entrance, Cell Exit, bool ExitOpen,
     PlayerSnapshot Player, int CollectedKeys, int RequiredKeys, int TotalKeys, IReadOnlyList<KeySnapshot> RemainingKeys,
     IReadOnlyList<GuardSnapshot> Guards, IReadOnlyList<GroundPowerUp> GroundPowerUps, IReadOnlyList<InventoryItem> Inventory,
-    long TurnCount, IReadOnlyList<GameplayEvent> Events, DateTimeOffset CreatedAt, DateTimeOffset LastAccessedAt);
+    long TurnCount, IReadOnlyList<GameplayEvent> Events, DateTimeOffset CreatedAt, DateTimeOffset LastAccessedAt,
+    Guid RunId, int CaptureCount, long? FinalScore);

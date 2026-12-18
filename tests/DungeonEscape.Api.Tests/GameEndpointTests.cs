@@ -6,13 +6,17 @@ using DungeonEscape.Api.Contracts;
 using DungeonEscape.Core.Generation;
 using DungeonEscape.Core.Logic;
 using DungeonEscape.Core.Model;
-using Microsoft.AspNetCore.Mvc.Testing;
 using static DungeonEscape.Api.Tests.ApiTestSupport;
 
 namespace DungeonEscape.Api.Tests;
 
-public sealed class GameEndpointTests(WebApplicationFactory<Program> host) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class GameEndpointTests : IAsyncLifetime
 {
+    private readonly SqliteTestHost host = new();
+
+    public Task InitializeAsync() => Task.CompletedTask;
+    public Task DisposeAsync() => host.DisposeAsync().AsTask();
+
     [Fact]
     public async Task HealthCatalogAndOpenApiDescribeTheApplication()
     {
@@ -198,9 +202,18 @@ public sealed class GameEndpointTests(WebApplicationFactory<Program> host) : ICl
             Assert.Equal(initial.Guards, current.Guards);
             Assert.Equal(capture < 3 ? 3 - capture : 3, current.Player.Lives);
             Assert.Equal(capture == 3, current.Events.Any(item => item.Type == GameEventType.MazeRestarted));
+            Assert.Equal(capture < 3 ? capture : 0, current.CaptureCount);
+            if (capture < 3)
+            {
+                Assert.Equal(initial.RunId, current.RunId);
+                Assert.Equal(current.Revision, current.TurnCount);
+            }
         }
 
-        Assert.Equal(current.Revision, current.TurnCount);
+        Assert.True(current.Revision > 0);
+        Assert.Equal(0, current.TurnCount);
+        Assert.NotEqual(initial.RunId, current.RunId);
+        Assert.Null(current.FinalScore);
         Assert.Equal(initial.RemainingKeys, current.RemainingKeys);
     }
 
@@ -241,7 +254,7 @@ public sealed class GameEndpointTests(WebApplicationFactory<Program> host) : ICl
     private static int Count(GameSnapshot state, StoredPowerUpType type) =>
         Assert.Single(state.Inventory, item => item.Type == type).Count;
 
-    private static async Task<GameSnapshot> WalkTo(HttpClient client, GameSnapshot state, Cell target)
+    internal static async Task<GameSnapshot> WalkTo(HttpClient client, GameSnapshot state, Cell target)
     {
         // Pick a short route from the public terrain snapshot, then use real HTTP turns for every step.
         var walls = state.Walls.ToHashSet();

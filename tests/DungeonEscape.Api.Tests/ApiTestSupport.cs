@@ -42,6 +42,25 @@ internal static class ApiTestSupport
         return await ReadSnapshot(response);
     }
 
+    internal static Direction DirectionFor(char move) => move switch
+    {
+        'w' => Direction.Up,
+        'a' => Direction.Left,
+        's' => Direction.Down,
+        'd' => Direction.Right,
+        _ => throw new ArgumentOutOfRangeException(nameof(move))
+    };
+
+    internal static async Task<GameSnapshot> Play(HttpClient client, GameSnapshot state, string route)
+    {
+        foreach (char step in route)
+        {
+            state = await Move(client, state, DirectionFor(step));
+        }
+
+        return state;
+    }
+
     internal static Task<HttpResponseMessage> Post<T>(HttpClient client, string path, T body) =>
         client.PostAsJsonAsync(path, body, Json);
 

@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using DungeonEscape.Api.Persistence;
 using DungeonEscape.Api.Contracts;
 using DungeonEscape.Core.Generation;
 using DungeonEscape.Core.Logic;
@@ -13,6 +16,16 @@ internal sealed class GameEngineFactory(IDungeonGenerator generator)
     internal GameEngine Create(string name, PathfindingAlgorithm algorithm) =>
         new(new Player(name, default, new Inventory()), null, generator,
             pathfinder: algorithm == PathfindingAlgorithm.AStar ? new AStarPathfinder() : new PathFinder());
+
+    internal GameEngine Restore(GameState state, GameSessionRow session)
+    {
+        Span<byte> input = stackalloc byte[24];
+        session.Id.TryWriteBytes(input);
+        BinaryPrimitives.WriteInt64LittleEndian(input[16..], session.Revision);
+        int seed = BinaryPrimitives.ReadInt32LittleEndian(SHA256.HashData(input));
+        return GameEngine.Restore(state, dungeonGenerator: generator, gameplayRandom: new Random(seed),
+            pathfinder: session.Pathfinding == PathfindingAlgorithm.AStar ? new AStarPathfinder() : new PathFinder());
+    }
 
     internal DungeonCatalog GetCatalog()
     {
