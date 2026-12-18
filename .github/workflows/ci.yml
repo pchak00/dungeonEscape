@@ -35,3 +35,16 @@ jobs:
         run: >
           dotnet test DungeonEscape.slnx -c Release --no-build --no-restore
           --logger trx --collect "XPlat Code Coverage" --results-directory artifacts/test-results
+
+      - name: Verify formatting
+        run: dotnet format DungeonEscape.slnx --verify-no-changes --no-restore
+
+      - name: Check direct and transitive package advisories
+        run: |
+          mkdir -p artifacts
+          dotnet package list --project DungeonEscape.slnx --no-restore --include-transitive --vulnerable --format json > artifacts/nuget-audit.json
+          jq -e '
+            (.projects | length > 0) and
+            ([.problems[]?, .projects[]?.problems[]?] | length == 0) and
+            ([.projects[].frameworks[]? | (.topLevelPackages[]?, .transitivePackages[]?) | .vulnerabilities[]?] | length == 0)
+          ' artifacts/nuget-audit.json || { cat artifacts/nuget-audit.json; exit 1; }
