@@ -1,3 +1,4 @@
+using DungeonEscape.Core.Generation;
 using DungeonEscape.Core.Logic;
 using DungeonEscape.Core.Model;
 
@@ -47,6 +48,48 @@ public sealed class PathfindingAlgorithmTests
         Assert.Throws<ArgumentException>("start", () => pathfinder.FindPath(maze, new(3, 0), maze.Exit));
         Assert.Throws<ArgumentException>("destination", () => pathfinder.FindPath(maze, maze.Entrance, new(0, 3)));
         Assert.Throws<ArgumentException>("destination", () => pathfinder.FindPath(maze, maze.Entrance, new(1, 1)));
+    }
+
+    [Theory]
+    [InlineData(Difficulty.Easy)]
+    [InlineData(Difficulty.Normal)]
+    [InlineData(Difficulty.Hard)]
+    public void BfsAndAStarReturnEquivalentOptimalLengthsOnGeneratedGrids(Difficulty difficulty)
+    {
+        var generator = new ProceduralDungeonGenerator();
+        var bfs = new PathFinder();
+        var aStar = new AStarPathfinder();
+        DungeonConfiguration configuration = DungeonDifficulties.GetConfiguration(difficulty);
+        foreach (int seed in new[] { -852, 0, 6, 991, int.MaxValue })
+        {
+            Maze maze = generator.Generate(new DungeonGeneration(seed, configuration));
+            foreach (Coordinate target in maze.Keys.Select(key => key.Location).Append(maze.Exit))
+            {
+                IReadOnlyList<Coordinate> bfsPath = bfs.FindPath(maze, maze.Entrance, target);
+                IReadOnlyList<Coordinate> aStarPath = aStar.FindPath(maze, maze.Entrance, target);
+                AssertValidPath(maze, maze.Entrance, target, bfsPath);
+                AssertValidPath(maze, maze.Entrance, target, aStarPath);
+                Assert.Equal(bfsPath.Count, aStarPath.Count);
+            }
+        }
+    }
+
+    [Fact]
+    public void EngineAcceptsAStarForGuardMovement()
+    {
+        var engine = new GameEngine(new Player("Tester", new(0, 0), new Inventory()), null, null,
+            pathfinder: new AStarPathfinder());
+        engine.StartMaze(1);
+        Maze maze = engine.ActiveMaze;
+        Guard hunter = maze.Guards[0];
+        hunter.Location = new(2, 0);
+        foreach (Guard other in maze.Guards.Skip(1))
+        {
+            other.Stun(1);
+        }
+
+        Assert.Equal(TurnOutcome.Success, engine.MovePlayer(Direction.Right).Outcome);
+        Assert.Equal(new Coordinate(1, 0), hunter.Location);
     }
 
     private static IPathfinder CreatePathfinder(bool useAStar) => useAStar ? new AStarPathfinder() : new PathFinder();
