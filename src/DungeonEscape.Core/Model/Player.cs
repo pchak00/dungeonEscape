@@ -34,7 +34,13 @@ public sealed class Player : IMazeObject
         Lives--;
     }
 
-    public void ResetLives() => Lives = DefaultLives;
+    public void ResetLives() => ResetLives(DefaultLives);
+
+    internal void ResetLives(int startingLives)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(startingLives);
+        Lives = startingLives;
+    }
 
     public void CollectPowerUp(StoredPowerUp item) => inventory.Add(item);
 

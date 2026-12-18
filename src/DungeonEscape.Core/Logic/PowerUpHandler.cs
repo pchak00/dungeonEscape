@@ -2,10 +2,9 @@ using DungeonEscape.Core.Model;
 
 namespace DungeonEscape.Core.Logic;
 
-internal sealed class PowerUpHandler
+internal sealed class PowerUpHandler(Random random)
 {
     internal const int GuardStunTurns = 5;
-    private readonly Random random = new();
 
     internal void CollectAtPlayer(Maze maze, Player player, List<GameEvent> events)
     {

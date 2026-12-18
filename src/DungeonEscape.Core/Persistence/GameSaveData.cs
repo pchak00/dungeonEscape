@@ -1,12 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DungeonEscape.Core.Generation;
 using DungeonEscape.Core.Logic;
 using DungeonEscape.Core.Model;
 
 namespace DungeonEscape.Core.Persistence;
 
 // The JSON member names follow the Java save format, including its row-first xAxis convention.
-internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.MazeData Maze)
+internal sealed record GameSaveData(
+    int MazeId, GameStatus Status, GameSaveData.MazeData Maze,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GenerationSeed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DungeonGeneration? Generation = null)
 {
     internal static GameSaveData FromState(GameState state)
     {
@@ -30,18 +34,28 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
             maze.Name, maze.RowCount, maze.ColumnCount,
             CoordinateData.From(maze.Entrance), CoordinateData.From(maze.Exit), playerData,
             maze.Walls.Select(wall => new WallData(CoordinateData.From(wall.Location))).ToArray(),
-            maze.Guards.Select(guard => new GuardData(
-                CoordinateData.From(guard.StartingLocation), CoordinateData.From(guard.Location), guard.StunTurnsRemaining)).ToArray(),
+            maze.Guards.Select(ToGuardData).ToArray(),
             sets.ToArray(),
             maze.Keys.Select(key => new KeyData(
                 key.Name, key.IsFound, CoordinateData.From(key.Location), setIds[key.Set])).ToArray(),
             items.OfType<StoredPowerUp>().Select(ToStoredPowerUp).ToArray(),
             items.OfType<InstantPowerUp>().Select(item => new InstantPowerUpData(item.Type, CoordinateData.From(item.Location))).ToArray());
-        return new GameSaveData(state.MazeId, state.Status, mazeData);
+        return new GameSaveData(state.MazeId, state.Status, mazeData, state.LegacyGenerationSeed, state.Generation);
     }
 
     internal GameState ToState()
     {
+        if (Generation is { Configuration: var configuration }
+            && (Maze.RowSize != configuration.Rows || Maze.ColumnSize != configuration.Columns))
+        {
+            throw new JsonException("The saved maze dimensions do not match its generation configuration.");
+        }
+
+        if (MazeId == GameState.GeneratedMazeId && Generation is null)
+        {
+            DungeonGenerator.ValidateDimensions(Maze.RowSize, Maze.ColumnSize);
+        }
+
         string dungeonName = (MazeId, Maze.Name) switch
         {
             (1, "University of Winnipeg") => "The Cellar",
@@ -89,7 +103,16 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
 
         foreach (GuardData savedGuard in SavedEntries(Maze.Guards))
         {
-            var guard = new Guard(savedGuard.StartingLocation.ToCoordinate());
+            Coordinate start = savedGuard.StartingLocation.ToCoordinate();
+            var guard = savedGuard.Behaviour is { } behaviour
+                ? new Guard(start, behaviour.Type, behaviour.PatrolRoute.Select(cell => cell.ToCoordinate()),
+                    behaviour.DetectionRadius)
+                : new Guard(start);
+            if (savedGuard.Behaviour is { } state)
+            {
+                guard.RestoreBehaviourState(state.Mode, state.PatrolIndex, state.SkipNextEligibleTurn);
+            }
+
             guard.Stun(savedGuard.StunRemaining);
             maze.AddGuard(guard);
             Coordinate location = savedGuard.CurrentLocation.ToCoordinate();
@@ -122,7 +145,16 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
         maze.AddPlayer(player);
         maze.MovePlayer(player, playerLocation);
 
-        return new GameState(maze, MazeId, Status);
+        return new GameState(maze, MazeId, Status, GenerationSeed, Generation);
+    }
+
+    private static GuardData ToGuardData(Guard guard)
+    {
+        GuardBehaviourData? behaviour = guard.Type == EnemyType.Hunter ? null : new GuardBehaviourData(
+            guard.Type, guard.PatrolRoute.Select(CoordinateData.From).ToArray(), guard.DetectionRadius,
+            guard.Mode, guard.PatrolIndex, guard.SkipNextEligibleTurn);
+        return new GuardData(CoordinateData.From(guard.StartingLocation), CoordinateData.From(guard.Location),
+            guard.StunTurnsRemaining, behaviour);
     }
 
     private static StoredPowerUpData ToStoredPowerUp(StoredPowerUp item) =>
@@ -171,7 +203,11 @@ internal sealed record GameSaveData(int MazeId, GameStatus Status, GameSaveData.
 
     internal sealed record PlayerData(string Name, int Lives, CoordinateData Location, StoredPowerUpData[] Inventory);
     internal sealed record WallData(CoordinateData Location);
-    internal sealed record GuardData(CoordinateData StartingLocation, CoordinateData CurrentLocation, int StunRemaining);
+    internal sealed record GuardData(CoordinateData StartingLocation, CoordinateData CurrentLocation, int StunRemaining,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardBehaviourData? Behaviour = null);
+
+    internal sealed record GuardBehaviourData(EnemyType Type, CoordinateData[] PatrolRoute, int DetectionRadius,
+        SentinelMode Mode, int PatrolIndex, bool SkipNextEligibleTurn);
     internal sealed record SetData(int Id, string Name, bool RewardClaimed);
     internal sealed record KeyData(string Name, bool Found, CoordinateData Location, int SetId);
     internal sealed record InstantPowerUpData(InstantPowerUpType Type, CoordinateData Location);
