@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0a0b0f">
+    <title>Dungeon Escape</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" type="module"></script>
+</head>
+<body>
+    <main class="game-shell">
+        <header class="masthead">
+            <h1>Dungeon Escape</h1>
+            <p id="subtitle">Collect the keys. Reach the gate.</p>
+        </header>
+
+        <p id="notice" class="notice" role="status" hidden></p>
+        <section id="menu" aria-labelledby="menu-title">
+            <div id="continue-panel" class="continue-panel" hidden>
+                <button id="continue" class="primary" type="button">Continue game</button>
+                <button id="end-session" class="quiet" type="button">End session</button>
+            </div>
+            <div class="menu-layout">
+                <form id="game-form" aria-labelledby="menu-title">
+                    <h2 id="menu-title">New game</h2>
+                    <label id="name-field">Player name
+                        <input id="player-name" maxlength="40" value="Explorer" required>
+                    </label>
+                    <label>Dungeon mode
+                        <select id="mode" required></select>
+                    </label>
+                    <label id="dungeon-field">Dungeon
+                        <select id="dungeon"></select>
+                    </label>
+                    <label id="difficulty-field" hidden>Difficulty
+                        <select id="difficulty"></select>
+                    </label>
+                    <div id="dimensions-field" class="fields-pair" hidden>
+                        <label>Rows <input id="rows" type="number" step="1" value="15"></label>
+                        <label>Columns <input id="columns" type="number" step="1" value="15"></label>
+                    </div>
+                    <label id="seed-field" hidden>Seed <span class="label-hint">optional</span>
+                        <input id="seed" type="number" step="1" min="-2147483648" max="2147483647" placeholder="Random seed">
+                    </label>
+                    <label id="algorithm-field">Pathfinding
+                        <select id="algorithm" required></select>
+                    </label>
+                    <div class="form-actions">
+                        <button id="start" class="primary" type="submit" disabled>Start game</button>
+                        <button id="cancel-next" class="quiet" type="button" hidden>Back to dungeon</button>
+                        <button id="reload-catalog" class="quiet" type="button" hidden>Reload dungeon choices</button>
+                    </div>
+                </form>
+                <aside class="field-guide" aria-labelledby="guide-title">
+                    <h2 id="guide-title">How to escape</h2>
+                    <p>Walk over keys until the gate opens. Reach it before you run out of lives.</p>
+                    <dl>
+                        <div><dt>H</dt><dd>Hunters chase every turn.</dd></div>
+                        <div><dt>S</dt><dd>Sentinels pursue when they spot you.</dd></div>
+                        <div><dt>W</dt><dd>Wraiths move on alternate turns.</dd></div>
+                    </dl>
+                    <p>Move with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrow keys. Pick up stored power-ups, then choose a target from your inventory.</p>
+                </aside>
+            </div>
+        </section>
+
+        <section id="game" aria-label="Dungeon game" hidden>
+            <div class="stats">
+                <div id="lives" class="lives" role="img"></div>
+                <div class="stat keys-stat"><span>Keys</span> <strong id="key-count"></strong></div>
+                <div class="stat"><span>Turn</span> <strong id="turn-count"></strong></div>
+                <div id="seed-stat" class="stat"><span>Seed</span> <strong id="seed-value"></strong></div>
+            </div>
+            <div class="play-layout">
+                <div class="play-area">
+                    <div id="board-frame" class="board-frame">
+                        <div id="board" class="board" role="group" aria-label="Dungeon map"></div>
+                    </div>
+                    <div class="board-caption">
+                        <span id="gate-status"></span>
+                        <span id="target-hint" role="status" hidden></span>
+                        <button id="cancel-target" type="button" class="quiet" hidden>Cancel target</button>
+                    </div>
+                </div>
+
+                <aside class="game-sidebar" aria-label="Game details">
+                    <section aria-labelledby="inventory-title">
+                        <h2 id="inventory-title">Inventory</h2>
+                        <div class="inventory">
+                            <button type="button" class="inventory-item" data-power="stunGuard" aria-pressed="false">
+                                <span class="swatch stun"></span><span>Stun Guard</span><strong id="stun-count">0</strong>
+                            </button>
+                            <button type="button" class="inventory-item" data-power="removeWall" aria-pressed="false">
+                                <span class="swatch breaker"></span><span>Wall Breaker</span><strong id="wall-count">0</strong>
+                            </button>
+                        </div>
+                    </section>
+                    <section class="journal" aria-labelledby="journal-title">
+                        <h2 id="journal-title">Event log</h2>
+                        <p id="threat" class="threat" hidden>A Sentinel has spotted you.</p>
+                        <ol id="event-log" aria-live="polite"></ol>
+                        <p id="pathfinding" class="algorithm"></p>
+                    </section>
+                    <button id="next-dungeon" type="button" class="primary" hidden>Choose next dungeon</button>
+                </aside>
+            </div>
+
+            <footer class="play-controls">
+                <span class="keyboard-hint">WASD / Arrow keys to move</span>
+                <div class="movement" aria-label="Movement controls">
+                    <button type="button" data-move="left" aria-label="Move left">←</button>
+                    <button type="button" data-move="up" aria-label="Move up">↑</button>
+                    <button type="button" data-move="down" aria-label="Move down">↓</button>
+                    <button type="button" data-move="right" aria-label="Move right">→</button>
+                </div>
+                <div class="game-actions">
+                    <button id="refresh-state" class="quiet" type="button" hidden>Refresh state</button>
+                    <button id="restart" class="quiet" type="button">Restart</button>
+                    <button id="return-menu" class="quiet" type="button">Menu</button>
+                </div>
+            </footer>
+        </section>
+    </main>
+
+    <dialog id="guard-dialog" aria-labelledby="guard-dialog-title">
+        <h2 id="guard-dialog-title">Choose a guard</h2>
+        <div id="guard-options" class="form-actions"></div>
+        <form method="dialog"><button class="quiet" type="submit">Cancel</button></form>
+    </dialog>
+
+    <dialog id="confirmation" aria-labelledby="confirm-title">
+        <form method="dialog">
+            <h2 id="confirm-title"></h2>
+            <p id="confirm-text"></p>
+            <div class="form-actions">
+                <button type="submit" value="confirm" class="primary">Confirm</button>
+                <button type="submit" value="cancel" class="quiet" autofocus>Cancel</button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>
