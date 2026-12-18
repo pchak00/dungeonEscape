@@ -5,6 +5,7 @@
     <Project Path="src/DungeonEscape.Core/DungeonEscape.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/DungeonEscape.Api.Tests/DungeonEscape.Api.Tests.csproj" />
     <Project Path="tests/DungeonEscape.Tests/DungeonEscape.Tests.csproj" />
   </Folder>
 </Solution>
