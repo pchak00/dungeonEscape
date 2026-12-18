@@ -123,6 +123,12 @@ public sealed class Maze
     {
         ArgumentNullException.ThrowIfNull(guard);
         EnsureWalkable(guard.Location);
+        EnsureWalkable(guard.StartingLocation);
+        foreach (Coordinate waypoint in guard.PatrolRoute)
+        {
+            EnsureWalkable(waypoint);
+        }
+
         AddUnique(guards, guard);
     }
 
