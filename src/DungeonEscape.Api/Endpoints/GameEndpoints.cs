@@ -30,6 +30,19 @@ internal static class GameEndpoints
             CancellationToken cancellationToken) => ToResult(await sessions.UsePowerUpAsync(gameId, request, cancellationToken)))
             .WithName("UsePowerUp").WithActionResponses();
 
+        group.MapPost("/{gameId}/restart", async (string gameId, RestartRequest request, GameSessionManager sessions,
+            CancellationToken cancellationToken) => ToResult(await sessions.RestartAsync(gameId, request, cancellationToken)))
+            .WithName("RestartGame").WithActionResponses();
+
+        group.MapPost("/{gameId}/next-dungeon", async (string gameId, NextDungeonRequest request, GameSessionManager sessions,
+            CancellationToken cancellationToken) => ToResult(await sessions.NextDungeonAsync(gameId, request, cancellationToken)))
+            .WithName("StartNextDungeon").WithActionResponses();
+
+        group.MapDelete("/{gameId}", async (string gameId, long? expectedRevision, GameSessionManager sessions,
+            CancellationToken cancellationToken) => ToResult(await sessions.DeleteAsync(gameId, expectedRevision, cancellationToken)))
+            .WithName("DeleteGame").Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
     private static RouteHandlerBuilder WithActionResponses(this RouteHandlerBuilder endpoint) =>
