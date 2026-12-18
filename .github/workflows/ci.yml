@@ -63,3 +63,39 @@ jobs:
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: dungeon-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      DUNGEON_PORT: '18080'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build production image
+        run: docker compose build --pull
+
+      - name: Start production container and verify health
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90
+          curl --fail --silent --show-error --max-time 5 "http://127.0.0.1:$DUNGEON_PORT/health" |
+            jq -e '.status == "ok"'
+
+      - name: Capture container diagnostics
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail 200
+
+      - name: Clean up isolated CI resources
+        if: always()
+        run: |
+          docker compose down
+          volume="${COMPOSE_PROJECT_NAME}_dungeon-data"
+          if docker volume inspect "$volume" >/dev/null 2>&1; then
+            docker volume rm "$volume"
+          fi
