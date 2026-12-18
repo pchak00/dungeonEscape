@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DungeonEscape.Api.Endpoints;
@@ -5,6 +6,7 @@ using DungeonEscape.Api.Middleware;
 using DungeonEscape.Api.Persistence;
 using DungeonEscape.Api.Services;
 using DungeonEscape.Core.Generation;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Routing;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -56,7 +58,10 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRateLimiter();
 
-app.MapOpenApi();
+if (app.Configuration.GetValue("OpenApi:Enabled", app.Environment.IsDevelopment()))
+{
+    app.MapOpenApi();
+}
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok"))).WithName("GetHealth");
 app.MapCatalog();
 app.MapGames();
