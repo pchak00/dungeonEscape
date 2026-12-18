@@ -61,6 +61,40 @@ public sealed class RequestProtectionTests
         Assert.Equal(1, (await Move(client, first, Direction.Right)).Revision);
     }
 
+    [Fact]
+    public async Task RequestFailuresDoNotLogOrReturnTheCapabilityOrExceptionMessage()
+    {
+        using var logs = new CapturedLogs();
+        var generator = new ThrowingGenerator();
+        await using var storage = new SqliteTestHost();
+        await using var host = storage.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Logging:LogLevel:Microsoft.AspNetCore"] = "Trace",
+                ["Logging:Console:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics"] = "Trace"
+            }));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<ILoggerProvider>(logs);
+                services.Replace(ServiceDescriptor.Singleton<IDungeonGenerator>(generator));
+            });
+        });
+        using HttpClient client = host.CreateClient();
+        GameSnapshot session = await Create(client, Easy);
+        generator.Message = "private generator exception " + session.GameId;
+        using HttpResponseMessage failed = await Post(client, GamePath(session, "/restart"), new RestartRequest(0));
+        await AssertProblem(failed, HttpStatusCode.InternalServerError);
+        Assert.True(failed.Headers.CacheControl?.NoStore);
+        Assert.Equal("nosniff", Assert.Single(failed.Headers.GetValues("X-Content-Type-Options")));
+        string problem = await failed.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(session.GameId, problem);
+        Assert.DoesNotContain("private generator exception", problem);
+        Assert.Contains(logs.Messages, entry => entry.Contains("Unhandled game request failed", StringComparison.Ordinal));
+        Assert.DoesNotContain(logs.Messages, entry => entry.Contains(session.GameId, StringComparison.Ordinal));
+        Assert.Equal(0, (await Read(client, session)).Revision);
+    }
+
     private sealed class ThrowingGenerator : IDungeonGenerator
     {
         internal string? Message { get; set; }
