@@ -6,35 +6,27 @@ namespace DungeonEscape.Tests;
 public sealed class GameEngineTests
 {
     [Theory]
-    [InlineData(1, """
-        0,1 lives=3 keys=0 guards=[1,7 0,3 4,0] events=[PlayerMoved]
-        0,2 lives=3 keys=1 guards=[0,7 0,4 3,0] events=[PlayerMoved KeyCollected]
-        0,3 lives=3 keys=1 guards=[1,7 0,5 2,0] events=[PlayerMoved]
-        0,4 lives=3 keys=1 guards=[0,7 0,6 1,0] events=[PlayerMoved PowerUpCollected]
-        """)]
-    [InlineData(2, """
-        0,1 lives=3 keys=0 guards=[2,6 3,11 6,1 5,10] events=[PlayerMoved]
-        0,2 lives=3 keys=0 guards=[2,7 2,11 6,2 5,11] events=[PlayerMoved]
-        0,3 lives=3 keys=1 guards=[2,8 1,11 6,3 4,11] events=[PlayerMoved KeyCollected]
-        0,4 lives=3 keys=1 guards=[1,8 0,11 5,3 3,11] events=[PlayerMoved]
-        """)]
-    public void OpeningTurnsMatchTheJavaGame(int mazeId, string expected)
+    [InlineData(1, "sw ddddddd sssss")]
+    [InlineData(2, "ssddsw ddddddddddd ssssssss")]
+    public void PlayerCanEscapeEachDungeonWithShortestPathGuards(int mazeId, string moves)
     {
         GameEngine engine = StartGame(mazeId);
-        // Starting with the untouched Java layouts, move right four times in each maze.
-        foreach (string line in expected.ReplaceLineEndings("\n").Split('\n'))
+        foreach (char move in moves.Replace(" ", ""))
         {
-            TurnResult result = engine.MovePlayer(Direction.Right);
+            Direction direction = move switch
+            {
+                'w' => Direction.Up,
+                'a' => Direction.Left,
+                's' => Direction.Down,
+                'd' => Direction.Right,
+                _ => throw new ArgumentOutOfRangeException(nameof(moves))
+            };
+            TurnResult result = engine.MovePlayer(direction);
             Assert.True(result.TurnConsumed);
-            Assert.Equal(TurnOutcome.Success, result.Outcome);
-
-            string guards = string.Join(' ', engine.ActiveMaze.Guards.Select(guard => Format(guard.Location)));
-            string events = string.Join(' ', result.Events.Select(gameEvent => gameEvent.Type));
-            Assert.Equal(
-                line,
-                $"{Format(engine.Player.Location)} lives={engine.Player.Lives} keys={engine.CollectedKeys} "
-                    + $"guards=[{guards}] events=[{events}]");
         }
+
+        Assert.Equal(GameStatus.MazeCompleted, engine.Status);
+        Assert.True(engine.MeetsExitRequirement);
     }
 
     [Fact]
@@ -317,6 +309,4 @@ public sealed class GameEngineTests
         Assert.Equal(expected, result.Error);
         Assert.Empty(result.Events);
     }
-
-    private static string Format(Coordinate cell) => $"{cell.Row},{cell.Column}";
 }

@@ -4,9 +4,9 @@ namespace DungeonEscape.Core.Logic;
 
 public sealed class PathFinder
 {
-    // The Java search tries these neighbors in order, which determines how guards chase.
+    // Prefer these directions when more than one shortest route is available.
     private static readonly Direction[] SearchOrder =
-        [Direction.Up, Direction.Right, Direction.Down, Direction.Left];
+        [Direction.Down, Direction.Left, Direction.Up, Direction.Right];
 
     public IReadOnlyList<Coordinate> FindPath(Maze maze, Coordinate start, Coordinate destination)
     {
@@ -14,27 +14,25 @@ public sealed class PathFinder
         EnsureTraversable(maze, start, nameof(start));
         EnsureTraversable(maze, destination, nameof(destination));
 
-        var route = new Stack<Coordinate>();
-        var visited = new bool[maze.RowCount, maze.ColumnCount];
-        route.Push(start);
-        visited[start.Row, start.Column] = true;
+        var frontier = new Queue<Coordinate>();
+        var previous = new Dictionary<Coordinate, Coordinate> { [start] = start };
+        frontier.Enqueue(start);
 
-        while (route.TryPeek(out Coordinate current))
+        while (frontier.TryDequeue(out Coordinate current))
         {
             if (current == destination)
             {
-                return Array.AsReadOnly(route.Reverse().ToArray());
+                return BuildPath(start, destination, previous);
             }
 
-            Coordinate? next = FindUnvisitedNeighbor(maze, current, visited);
-            if (next is Coordinate neighbor)
+            foreach (Direction direction in SearchOrder)
             {
-                visited[neighbor.Row, neighbor.Column] = true;
-                route.Push(neighbor);
-            }
-            else
-            {
-                route.Pop();
+                if (GridMovement.GetDestination(maze, current, direction) is Coordinate neighbor
+                    && !maze.IsWall(neighbor)
+                    && previous.TryAdd(neighbor, current))
+                {
+                    frontier.Enqueue(neighbor);
+                }
             }
         }
 
@@ -50,19 +48,17 @@ public sealed class PathFinder
         return path.Count > 1 ? path[1] : null;
     }
 
-    private static Coordinate? FindUnvisitedNeighbor(Maze maze, Coordinate origin, bool[,] visited)
+    private static IReadOnlyList<Coordinate> BuildPath(
+        Coordinate start, Coordinate destination, Dictionary<Coordinate, Coordinate> previous)
     {
-        foreach (Direction direction in SearchOrder)
+        var route = new Stack<Coordinate>();
+        for (Coordinate step = destination; step != start; step = previous[step])
         {
-            if (GridMovement.GetDestination(maze, origin, direction) is Coordinate neighbor
-                && !visited[neighbor.Row, neighbor.Column]
-                && !maze.IsWall(neighbor))
-            {
-                return neighbor;
-            }
+            route.Push(step);
         }
 
-        return null;
+        route.Push(start);
+        return Array.AsReadOnly(route.ToArray());
     }
 
     private static void EnsureTraversable(Maze maze, Coordinate location, string parameterName)

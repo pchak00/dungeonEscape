@@ -6,13 +6,13 @@ namespace DungeonEscape.Tests;
 public sealed class PathFinderTests
 {
     [Fact]
-    public void DepthFirstSearchUsesTheJavaNeighborOrderAndBacktracksFromDeadEnds()
+    public void ShortestPathTakesADirectStepWhenThePlayerIsAdjacent()
     {
         var maze = new Maze("Test", 2, 3, new(0, 0), new(1, 2));
         var pathFinder = new PathFinder();
         var start = new Coordinate(1, 1);
         var destination = new Coordinate(1, 0);
-        Coordinate[] expected = [start, new(0, 1), new(0, 0), destination];
+        Coordinate[] expected = [start, destination];
 
         Assert.Equal(expected, pathFinder.FindPath(maze, start, destination));
         Assert.Equal(expected[1], pathFinder.FindNextStep(maze, start, destination));
