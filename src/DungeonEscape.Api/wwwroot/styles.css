@@ -308,3 +308,26 @@ dialog {
 }
 dialog p { margin: 10px 0 16px; }
 dialog::backdrop { background: #000b; }
+
+@media (max-width: 700px) {
+    .play-layout, .menu-layout { grid-template-columns: 1fr; }
+    .play-layout { gap: 12px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .board-frame { max-height: 51vh; }
+    #game { display: grid; grid-template-rows: auto 1fr auto; }
+    .play-layout { display: contents; }
+    .play-controls { grid-row: 3; margin: 8px 0 12px; }
+    .game-sidebar { grid-row: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .game-sidebar .journal { border-top: 0; padding-top: 3px; }
+    .keyboard-hint { display: none; }
+    .movement button { width: 44px; height: 44px; }
+    .field-guide { border-top: 1px solid var(--line); padding-top: 14px; }
+}
+
+@media (max-width: 420px) {
+    .game-sidebar { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+}
