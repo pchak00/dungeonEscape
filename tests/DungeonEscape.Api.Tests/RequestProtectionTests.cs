@@ -45,6 +45,23 @@ public sealed class RequestProtectionTests
     }
 
     [Fact]
+    public async Task EquivalentNoncanonicalCapabilityAndExcessiveHistoryOffsetAreRejected()
+    {
+        await using var host = new SqliteTestHost();
+        using HttpClient client = host.CreateClient();
+        GameSnapshot session = await Create(client);
+        const string base64Url = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        string noncanonical = session.GameId[..^1] + base64Url[base64Url.IndexOf(session.GameId[^1]) + 1];
+        using HttpResponseMessage unauthorized = await client.GetAsync($"/api/games/{noncanonical}/history");
+        await AssertProblem(unauthorized, HttpStatusCode.NotFound, "game-not-found");
+        Assert.True(unauthorized.Headers.CacheControl?.NoStore);
+
+        using HttpResponseMessage excessive = await client.GetAsync(GamePath(session, "/history?offset=10001"));
+        await AssertProblem(excessive, HttpStatusCode.BadRequest, "invalid-request");
+        Assert.Empty(await History(client, session, "?offset=10000"));
+    }
+
+    [Fact]
     public async Task CreationRateLimitDoesNotThrottleAnExistingGameTurn()
     {
         await using var host = new SqliteTestHost();
