@@ -1,3 +1,4 @@
+using System.Globalization;
 using DungeonEscape.Core.Logic;
 using DungeonEscape.Core.Model;
 
@@ -9,12 +10,15 @@ internal sealed class GameDisplay(TextWriter output)
     {
         output.WriteLine();
         output.WriteLine($"Dungeon: {engine.ActiveMaze.Name}");
+        if (engine.GenerationSeed is int seed)
+        {
+            output.WriteLine($"Seed: {seed.ToString(CultureInfo.InvariantCulture)}");
+        }
+
         output.WriteLine($"Player: {engine.Player.Name}");
         output.WriteLine($"Lives: {engine.Player.Lives}");
-        output.WriteLine($"Keys collected: {engine.CollectedKeys}/{engine.TotalKeys}");
-        output.WriteLine(engine.MeetsExitRequirement
-            ? "Gate open"
-            : $"Gate locked · {engine.CollectedKeys} of {engine.RequiredKeys} keys collected");
+        output.WriteLine($"Keys collected: {engine.CollectedKeys}/{engine.TotalKeys} ({engine.RequiredKeys} required)");
+        output.WriteLine(engine.MeetsExitRequirement ? "Gate open" : "Gate locked");
         WriteInventory(engine.Player.Inventory);
         WriteMaze(engine.ActiveMaze, engine.MeetsExitRequirement);
     }
@@ -87,7 +91,8 @@ internal sealed class GameDisplay(TextWriter output)
             output.WriteLine();
         }
 
-        output.WriteLine("P Player   G Guard   K Key   S Stored power-up   I Instant power-up");
+        output.WriteLine("P Player   H Hunter   S Sentinel   W Wraith   * Multiple enemies");
+        output.WriteLine("K Key      + Stored power-up      I Instant power-up");
         output.WriteLine("= Wall     |_| Entrance     |#| Locked gate     | | Open gate     . Empty");
     }
 
@@ -98,9 +103,21 @@ internal sealed class GameDisplay(TextWriter output)
             return " P ";
         }
 
-        if (maze.GetGuardsAt(location).Count > 0)
+        IReadOnlyList<Guard> guards = maze.GetGuardsAt(location);
+        if (guards.Count > 1)
         {
-            return " G ";
+            return " * ";
+        }
+
+        if (guards.Count == 1)
+        {
+            return guards[0].Type switch
+            {
+                EnemyType.Hunter => " H ",
+                EnemyType.Sentinel => " S ",
+                EnemyType.Wraith => " W ",
+                _ => throw new InvalidOperationException("Unknown enemy type.")
+            };
         }
 
         CellType cell = maze.GetCellTypeAt(location);
@@ -117,7 +134,7 @@ internal sealed class GameDisplay(TextWriter output)
 
         if (items.Any(item => item is StoredPowerUp))
         {
-            return " S ";
+            return " + ";
         }
 
         if (maze.KeyMagnetsAt(location).Any(key => !key.IsFound))

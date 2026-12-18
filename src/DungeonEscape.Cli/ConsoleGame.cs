@@ -1,3 +1,5 @@
+using System.Globalization;
+using DungeonEscape.Core.Generation;
 using DungeonEscape.Core.Logic;
 using DungeonEscape.Core.Model;
 using DungeonEscape.Core.Persistence;
@@ -16,6 +18,8 @@ internal sealed class ConsoleGame(TextReader input, TextWriter output, IGamePers
         Choose a dungeon
         1. The Cellar (6 x 8)
         2. The Catacombs (9 x 12)
+        3. Procedural dungeon
+        4. Custom procedural dungeon (classic rules)
         """;
 
     private const string TurnMenu = """
@@ -116,14 +120,9 @@ internal sealed class ConsoleGame(TextReader input, TextWriter output, IGamePers
         {
             do
             {
-                if (engine.Status != GameStatus.Playing)
+                if (engine.Status != GameStatus.Playing && !StartMaze(engine))
                 {
-                    if (ReadChoice(MazeMenu, 2) is not int mazeId)
-                    {
-                        return;
-                    }
-
-                    engine.StartMaze(mazeId);
+                    return;
                 }
 
                 display.WriteState(engine);
@@ -135,6 +134,93 @@ internal sealed class ConsoleGame(TextReader input, TextWriter output, IGamePers
         {
             output.WriteLine(error.Message);
         }
+    }
+
+    private bool StartMaze(GameEngine engine)
+    {
+        switch (ReadChoice(MazeMenu, 4))
+        {
+            case int mazeId when mazeId is 1 or 2:
+                engine.StartMaze(mazeId);
+                return true;
+            case 3:
+                return StartProceduralDungeon(engine);
+            case 4:
+                if (ReadDimension("rows") is not int rows || ReadDimension("columns") is not int columns)
+                {
+                    return false;
+                }
+
+                if (!TryReadSeed(out int? seed))
+                {
+                    return false;
+                }
+
+                engine.StartGeneratedMaze(rows, columns, seed);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private bool StartProceduralDungeon(GameEngine engine)
+    {
+        Difficulty[] difficulties = Enum.GetValues<Difficulty>();
+        string options = string.Join(Environment.NewLine, difficulties.Select((difficulty, index) =>
+        {
+            DungeonConfiguration configuration = DungeonDifficulties.GetConfiguration(difficulty);
+            return $"{index + 1}. {difficulty} ({configuration.Rows} x {configuration.Columns}, "
+                + $"enemies {configuration.EnemyCount}, lives {configuration.StartingLives})";
+        }));
+
+        if (ReadChoice($"Choose a difficulty{Environment.NewLine}{options}", difficulties.Length) is not int choice
+            || !TryReadSeed(out int? seed))
+        {
+            return false;
+        }
+
+        engine.StartProceduralDungeon(DungeonDifficulties.GetConfiguration(difficulties[choice - 1]), seed);
+        return true;
+    }
+
+    private bool TryReadSeed(out int? seed)
+    {
+        seed = null;
+        output.WriteLine("Enter an integer seed or press Enter for a random seed");
+        while (ReadInput() is string value)
+        {
+            if (value.Length == 0)
+            {
+                return true;
+            }
+
+            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
+            {
+                seed = parsed;
+                return true;
+            }
+
+            output.WriteLine("Enter a whole number from -2147483648 to 2147483647 or leave it blank.");
+        }
+
+        return false;
+    }
+
+    private int? ReadDimension(string label)
+    {
+        output.WriteLine($"Enter the number of {label} ({DungeonGenerator.MinimumDimension}–{DungeonGenerator.MaximumDimension})");
+        while (ReadInput() is string value)
+        {
+            if (int.TryParse(value, out int size)
+                && size is >= DungeonGenerator.MinimumDimension and <= DungeonGenerator.MaximumDimension)
+            {
+                return size;
+            }
+
+            output.WriteLine($"Enter a whole number from {DungeonGenerator.MinimumDimension} to {DungeonGenerator.MaximumDimension}.");
+        }
+
+        return null;
     }
 
     private void PlayTurns(GameEngine engine)
@@ -225,7 +311,7 @@ internal sealed class ConsoleGame(TextReader input, TextWriter output, IGamePers
         for (int index = 0; index < guards.Count; index++)
         {
             Coordinate location = guards[index].Location;
-            output.WriteLine($"{index + 1}. Guard at ({location.Row}, {location.Column})");
+            output.WriteLine($"{index + 1}. {guards[index].Type} at ({location.Row}, {location.Column})");
         }
 
         string? choice = ReadInput();
