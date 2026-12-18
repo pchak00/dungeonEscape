@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DungeonEscape.Cli/DungeonEscape.Cli.csproj" />
+    <Project Path="src/DungeonEscape.Core/DungeonEscape.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DungeonEscape.Tests/DungeonEscape.Tests.csproj" />
+  </Folder>
+</Solution>
