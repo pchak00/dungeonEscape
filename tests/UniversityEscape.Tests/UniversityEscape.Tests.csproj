@@ -22,4 +22,8 @@
     <ProjectReference Include="..\..\src\UniversityEscape.Core\UniversityEscape.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Fixtures/JavaSave.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

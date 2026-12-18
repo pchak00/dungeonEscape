@@ -1,4 +1,5 @@
 using UniversityEscape.Core.Model;
+using UniversityEscape.Core.Persistence;
 
 namespace UniversityEscape.Core.Logic;
 
@@ -8,10 +9,11 @@ public sealed class GameEngine
     private readonly PathFinder pathFinder = new();
     private readonly GuardController guardController;
     private readonly PowerUpHandler powerUpHandler = new();
+    private readonly IGamePersistence? persistence;
     private Maze? activeMaze;
     private int activeMazeId;
 
-    public GameEngine(Player player)
+    public GameEngine(Player player, IGamePersistence? persistence = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         if (!player.HasLivesRemaining)
@@ -20,6 +22,7 @@ public sealed class GameEngine
         }
 
         Player = player;
+        this.persistence = persistence;
         guardController = new GuardController(pathFinder);
     }
 
@@ -47,6 +50,24 @@ public sealed class GameEngine
         AttachPlayer(maze);
         activeMazeId = mazeId;
         Status = GameStatus.Playing;
+        Autosave();
+    }
+
+    public static GameEngine? ResumeGame(IGamePersistence persistence)
+    {
+        ArgumentNullException.ThrowIfNull(persistence);
+        if (persistence.LoadGame() is not { Status: GameStatus.Playing } savedGame)
+        {
+            return null;
+        }
+
+        Player player = savedGame.Maze.Player ?? throw new InvalidOperationException("The saved maze has no player.");
+        return new GameEngine(player, persistence)
+        {
+            activeMaze = savedGame.Maze,
+            activeMazeId = savedGame.MazeId,
+            Status = savedGame.Status
+        };
     }
 
     public bool IsMazeValid(Maze maze, Coordinate origin)
@@ -122,6 +143,13 @@ public sealed class GameEngine
 
     private TurnResult CompleteTurn(Maze maze, List<GameEvent> events)
     {
+        TurnResult result = ResolveTurn(maze, events);
+        Autosave();
+        return result;
+    }
+
+    private TurnResult ResolveTurn(Maze maze, List<GameEvent> events)
+    {
         foreach (Assignment assignment in maze.GetAssignmentsAt(Player.Location))
         {
             if (assignment.Set.CollectAssignment(assignment))
@@ -187,6 +215,8 @@ public sealed class GameEngine
         maze.AddPlayer(Player);
         activeMaze = maze;
     }
+
+    private void Autosave() => persistence?.SaveGame(new GameState(ActiveMaze, activeMazeId, Status));
 
     private Maze GetPlayingMaze()
     {

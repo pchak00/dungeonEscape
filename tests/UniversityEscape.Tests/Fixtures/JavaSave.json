@@ -1,0 +1,51 @@
+{
+  "mazeId": 1,
+  "status": "PLAYING",
+  "maze": {
+    "name": "University of Winnipeg",
+    "rowSize": 6,
+    "columnSize": 8,
+    "entrance": {"xAxis": 0, "yAxis": 0},
+    "exit": {"xAxis": 5, "yAxis": 7},
+    "player": {
+      "name": "Student",
+      "lives": 3,
+      "location": {"xAxis": 0, "yAxis": 2},
+      "inventory": []
+    },
+    "walls": [
+      {"location": {"xAxis": 1, "yAxis": 1}},
+      {"location": {"xAxis": 1, "yAxis": 2}},
+      {"location": {"xAxis": 1, "yAxis": 4}},
+      {"location": {"xAxis": 1, "yAxis": 5}},
+      {"location": {"xAxis": 1, "yAxis": 6}},
+      {"location": {"xAxis": 3, "yAxis": 1}},
+      {"location": {"xAxis": 3, "yAxis": 2}},
+      {"location": {"xAxis": 3, "yAxis": 5}},
+      {"location": {"xAxis": 4, "yAxis": 4}}
+    ],
+    "guards": [
+      {"startingLocation": {"xAxis": 2, "yAxis": 7}, "currentLocation": {"xAxis": 0, "yAxis": 7}, "stunRemaining": 0},
+      {"startingLocation": {"xAxis": 1, "yAxis": 3}, "currentLocation": {"xAxis": 0, "yAxis": 4}, "stunRemaining": 0},
+      {"startingLocation": {"xAxis": 5, "yAxis": 0}, "currentLocation": {"xAxis": 3, "yAxis": 0}, "stunRemaining": 0}
+    ],
+    "assignmentSets": [
+      {"id": 1, "name": "2450", "rewardClaimed": false},
+      {"id": 2, "name": "2140", "rewardClaimed": false}
+    ],
+    "assignments": [
+      {"name": "Phase 2", "found": true, "location": {"xAxis": 0, "yAxis": 2}, "setId": 1},
+      {"name": "Phase 3", "found": false, "location": {"xAxis": 4, "yAxis": 7}, "setId": 1},
+      {"name": "Assignment 1", "found": false, "location": {"xAxis": 2, "yAxis": 3}, "setId": 2},
+      {"name": "Assignment 4", "found": false, "location": {"xAxis": 5, "yAxis": 1}, "setId": 2}
+    ],
+    "storePowerUps": [
+      {"type": "STUN_GUARD", "location": {"xAxis": 0, "yAxis": 4}},
+      {"type": "REMOVE_WALL", "location": {"xAxis": 5, "yAxis": 4}}
+    ],
+    "instantPowerUps": [
+      {"type": "EXTRA_LIFE", "location": {"xAxis": 5, "yAxis": 2}},
+      {"type": "GET_ASSIGNMENT", "location": {"xAxis": 2, "yAxis": 6}}
+    ]
+  }
+}
