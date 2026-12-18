@@ -1,3 +1,4 @@
+using DungeonEscape.Api.Middleware;
 using DungeonEscape.Api.Contracts;
 using DungeonEscape.Api.Services;
 
@@ -15,9 +16,9 @@ internal static class GameEndpoints
             return operation.State is { } state
                 ? Results.Created($"/api/games/{state.GameId}", state)
                 : ToResult(operation);
-        }).WithName("CreateGame")
+        }).WithName("CreateGame").RequireRateLimiting(RequestProtection.GameCreationPolicy)
             .Produces<GameSnapshot>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .ProducesProblem(StatusCodes.Status429TooManyRequests).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapGet("/{gameId}", async (string gameId, GameSessionManager sessions, CancellationToken cancellationToken) =>
             ToResult(await sessions.ReadAsync(gameId, cancellationToken)))

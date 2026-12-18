@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Routing;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 8 * 1024);
+RequestProtection.AddRequestLimits(builder);
 builder.Services.AddOpenApi();
 builder.AddGameDatabase();
 builder.Services.AddProblemDetails();
@@ -57,6 +57,7 @@ app.UseStatusCodePages(context =>
 });
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseRateLimiter();
 
 app.MapOpenApi();
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok"))).WithName("GetHealth");
