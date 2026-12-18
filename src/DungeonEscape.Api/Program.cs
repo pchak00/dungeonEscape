@@ -41,16 +41,11 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
 }
-app.Use(async (context, next) =>
+RequestProtection.UseResponseHeaders(app);
+if (!app.Environment.IsDevelopment())
 {
-    context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    if (context.Request.Path.StartsWithSegments("/api/games"))
-    {
-        context.Response.Headers.CacheControl = "no-store";
-    }
-
-    await next(context);
-});
+    app.UseHsts();
+}
 app.UseExceptionHandler();
 app.UseStatusCodePages(context =>
 {
