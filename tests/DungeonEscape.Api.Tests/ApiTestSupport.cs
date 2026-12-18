@@ -61,6 +61,12 @@ internal static class ApiTestSupport
         return state;
     }
 
+    internal static async Task<CompletedRunSummary[]> History(HttpClient client, GameSnapshot state, string query = "") =>
+        Assert.IsType<CompletedRunSummary[]>(await client.GetFromJsonAsync<CompletedRunSummary[]>(GamePath(state, "/history") + query, Json));
+
+    internal static async Task<LeaderboardEntry[]> Leaderboard(HttpClient client, string query = "") =>
+        Assert.IsType<LeaderboardEntry[]>(await client.GetFromJsonAsync<LeaderboardEntry[]>("/api/leaderboard" + query, Json));
+
     internal static Task<HttpResponseMessage> Post<T>(HttpClient client, string path, T body) =>
         client.PostAsJsonAsync(path, body, Json);
 
