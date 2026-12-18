@@ -21,6 +21,30 @@ public sealed class PathFinderTests
     }
 
     [Fact]
+    public void GuardTakesTheShortestDetourAndUsesTheShortcutAfterAWallIsRemoved()
+    {
+        var maze = new Maze("Test", 3, 5, new(1, 0), new(2, 4));
+        maze.AddPlayer(new Player("Prisoner", maze.Entrance, new Inventory()));
+        var wall = new Wall(new(1, 2));
+        maze.AddWall(wall);
+        var start = new Coordinate(1, 3);
+        var guard = new Guard(start);
+        maze.AddGuard(guard);
+        var pathFinder = new PathFinder();
+        var controller = new GuardController(pathFinder);
+
+        Coordinate[] expected = [start, new(2, 3), new(2, 2), new(2, 1), new(2, 0), maze.Entrance];
+        Assert.Equal(expected, pathFinder.FindPath(maze, start, maze.Entrance));
+        Assert.Equal(GuardTurnResult.Moved, controller.TakeTurn(maze, guard));
+        Assert.Equal(expected[1], guard.Location);
+
+        guard.Reset();
+        maze.RemoveWall(wall);
+        Assert.Equal(GuardTurnResult.Moved, controller.TakeTurn(maze, guard));
+        Assert.Equal(wall.Location, guard.Location);
+    }
+
+    [Fact]
     public void GuardFallsBackToALegalNeighborOrStaysIfTrapped()
     {
         var maze = new Maze("Test", 3, 3, new(0, 0), new(2, 0));
