@@ -22,6 +22,14 @@ internal static class GameEndpoints
             ToResult(await sessions.ReadAsync(gameId, cancellationToken)))
             .WithName("GetGame").Produces<GameSnapshot>().ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapPost("/{gameId}/move", async (string gameId, MoveRequest request, GameSessionManager sessions,
+            CancellationToken cancellationToken) => ToResult(await sessions.MoveAsync(gameId, request, cancellationToken)))
+            .WithName("MovePlayer").WithActionResponses();
+
+        group.MapPost("/{gameId}/powerups", async (string gameId, PowerUpRequest request, GameSessionManager sessions,
+            CancellationToken cancellationToken) => ToResult(await sessions.UsePowerUpAsync(gameId, request, cancellationToken)))
+            .WithName("UsePowerUp").WithActionResponses();
+
     }
 
     private static RouteHandlerBuilder WithActionResponses(this RouteHandlerBuilder endpoint) =>
