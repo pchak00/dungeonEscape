@@ -115,6 +115,17 @@ internal sealed class GameSessionManager(GameEngineFactory factory, TimeProvider
             }, cancellationToken, forgetOnSuccess: true)
             : Task.FromResult(InvalidRevision());
 
+    internal Task<GameOperation> ReadHistoryAsync(string id, int limit, int offset, CancellationToken cancellationToken) =>
+        AccessAsync(id, null, async (database, row, now) =>
+        {
+            List<CompletedRunRow> runs = await database.CompletedRuns.AsNoTracking().Where(run => run.SessionId == row.Id)
+                .OrderByDescending(run => run.CompletedUtc).ThenBy(run => run.RunId)
+                .Skip(offset).Take(limit).ToListAsync(cancellationToken);
+            return await TouchAsync(database, row.Id, now, cancellationToken)
+                ? new GameOperation(History: runs.Select(CompletedRuns.Summarize).ToArray())
+                : GameOperation.Missing();
+        }, cancellationToken);
+
     internal async Task ExpireInactiveAsync(CancellationToken cancellationToken)
     {
         gates.EvictIdle();

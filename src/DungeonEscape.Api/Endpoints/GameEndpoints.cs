@@ -40,6 +40,19 @@ internal static class GameEndpoints
             CancellationToken cancellationToken) => ToResult(await sessions.NextDungeonAsync(gameId, request, cancellationToken)))
             .WithName("StartNextDungeon").WithActionResponses();
 
+        group.MapGet("/{gameId}/history", async (string gameId, int? limit, int? offset, GameSessionManager sessions,
+            CancellationToken cancellationToken) =>
+        {
+            if (limit is <= 0 or > CompletedRuns.MaximumLimit || offset is < 0 or > CompletedRuns.MaximumOffset)
+            {
+                return ToResult(GameOperation.Invalid("Use a limit from 1 through 100 and an offset from 0 through 10000."));
+            }
+
+            return ToResult(await sessions.ReadHistoryAsync(gameId, limit ?? CompletedRuns.DefaultLimit,
+                offset ?? 0, cancellationToken));
+        }).WithName("GetRunHistory").Produces<CompletedRunSummary[]>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         group.MapDelete("/{gameId}", async (string gameId, long? expectedRevision, GameSessionManager sessions,
             CancellationToken cancellationToken) => ToResult(await sessions.DeleteAsync(gameId, expectedRevision, cancellationToken)))
             .WithName("DeleteGame").Produces(StatusCodes.Status204NoContent)
@@ -57,6 +70,11 @@ internal static class GameEndpoints
         {
             return Results.Problem(statusCode: problem.Status, detail: problem.Detail,
                 extensions: new Dictionary<string, object?> { ["code"] = problem.Code });
+        }
+
+        if (operation.History is { } history)
+        {
+            return Results.Ok(history);
         }
 
         return operation.State is { } state ? Results.Ok(state) : Results.NoContent();

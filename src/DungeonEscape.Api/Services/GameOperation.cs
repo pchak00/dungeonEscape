@@ -4,7 +4,7 @@ namespace DungeonEscape.Api.Services;
 
 internal sealed record GameProblem(int Status, string Code, string Detail);
 
-internal sealed record GameOperation(GameSnapshot? State = null, GameProblem? Problem = null)
+internal sealed record GameOperation(GameSnapshot? State = null, GameProblem? Problem = null, CompletedRunSummary[]? History = null)
 {
     internal static GameOperation Invalid(string detail) =>
         new(Problem: new GameProblem(StatusCodes.Status400BadRequest, "invalid-request", detail));
