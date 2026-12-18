@@ -128,6 +128,13 @@ public sealed class GameEngine
             return null;
         }
 
+        return Restore(savedGame, persistence, dungeonGenerator, gameplayRandom, pathfinder);
+    }
+
+    public static GameEngine Restore(GameState savedGame, IGamePersistence? persistence = null,
+        IDungeonGenerator? dungeonGenerator = null, Random? gameplayRandom = null, IPathfinder? pathfinder = null)
+    {
+        ArgumentNullException.ThrowIfNull(savedGame);
         Player player = savedGame.Maze.Player ?? throw new InvalidOperationException("The saved maze has no player.");
         return new GameEngine(player, persistence, dungeonGenerator, gameplayRandom, pathfinder)
         {
@@ -329,7 +336,9 @@ public sealed class GameEngine
         activeMaze = maze;
     }
 
-    private void Autosave() => persistence?.SaveGame(new GameState(ActiveMaze, activeMazeId, Status, legacyGenerationSeed, Generation));
+    public GameState CaptureState() => new(ActiveMaze, activeMazeId, Status, legacyGenerationSeed, Generation);
+
+    private void Autosave() => persistence?.SaveGame(CaptureState());
 
     private Maze GetPlayingMaze()
     {
