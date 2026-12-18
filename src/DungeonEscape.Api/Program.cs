@@ -40,6 +40,25 @@ builder.Services.AddOptions<GameSessionOptions>().BindConfiguration("Sessions")
 
 var app = builder.Build();
 
+string? knownProxy = app.Configuration["ReverseProxy:KnownProxy"];
+if (!string.IsNullOrWhiteSpace(knownProxy))
+{
+    if (!IPAddress.TryParse(knownProxy, out IPAddress? proxyAddress))
+    {
+        throw new InvalidOperationException("ReverseProxy:KnownProxy must be an IP address.");
+    }
+
+    var forwardedHeaders = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedProto,
+        ForwardLimit = 1
+    };
+    forwardedHeaders.KnownIPNetworks.Clear();
+    forwardedHeaders.KnownProxies.Clear();
+    forwardedHeaders.KnownProxies.Add(proxyAddress);
+    app.UseForwardedHeaders(forwardedHeaders);
+}
+
 RequestProtection.UseResponseHeaders(app);
 if (!app.Environment.IsDevelopment())
 {
