@@ -1,20 +1,10 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using DungeonEscape.Core.Logic;
 
 namespace DungeonEscape.Core.Persistence;
 
 public sealed class JsonGamePersistence : IGamePersistence
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true,
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseUpper, allowIntegerValues: false) }
-    };
-
     private readonly string path;
 
     public JsonGamePersistence(string path = "game.json")
@@ -30,12 +20,11 @@ public sealed class JsonGamePersistence : IGamePersistence
         bool cleanUpTemporaryFile = false;
         try
         {
-            GameSaveData data = GameSaveData.FromState(state);
             // Write to the same directory so the old save stays intact until the replacement is ready.
             using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write))
             {
                 cleanUpTemporaryFile = true;
-                JsonSerializer.Serialize(stream, data, Options);
+                GameStateJson.Write(stream, state);
                 stream.Flush(flushToDisk: true);
             }
 
@@ -60,9 +49,7 @@ public sealed class JsonGamePersistence : IGamePersistence
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            var data = JsonSerializer.Deserialize<GameSaveData>(stream, Options)
-                ?? throw new JsonException("Expected a game save object.");
-            return data.ToState();
+            return GameStateJson.Read(stream);
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
