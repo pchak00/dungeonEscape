@@ -9,13 +9,14 @@ using Microsoft.AspNetCore.Routing;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+RequestProtection.ConfigureLogging(builder);
 RequestProtection.AddRequestLimits(builder);
 builder.Services.AddOpenApi();
 builder.AddGameDatabase();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<BadRequestHandler>();
 builder.Services.AddExceptionHandler<PersistenceErrorHandler>();
+builder.Services.AddExceptionHandler<UnhandledRequestErrorHandler>();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -37,10 +38,6 @@ builder.Services.AddOptions<GameSessionOptions>().BindConfiguration("Sessions")
 
 var app = builder.Build();
 
-if (!app.Environment.IsDevelopment())
-{
-    app.UseHsts();
-}
 RequestProtection.UseResponseHeaders(app);
 if (!app.Environment.IsDevelopment())
 {

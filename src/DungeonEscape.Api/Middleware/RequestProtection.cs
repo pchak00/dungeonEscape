@@ -9,6 +9,28 @@ internal static class RequestProtection
 {
     internal const string GameCreationPolicy = "game-creation";
 
+    internal static void ConfigureLogging(WebApplicationBuilder builder)
+    {
+        builder.Logging.ClearProviders();
+        builder.Logging.AddSimpleConsole();
+        builder.Services.PostConfigure<ConsoleLoggerOptions>(options => options.FormatterName = ConsoleFormatterNames.Simple);
+        builder.Services.PostConfigure<SimpleConsoleFormatterOptions>(options => options.IncludeScopes = false);
+        builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+        builder.Services.PostConfigure<LoggerFilterOptions>(options =>
+        {
+            // Framework diagnostics and request scopes can include the capability URL.
+            foreach (LoggerFilterRule rule in options.Rules.Where(rule =>
+                rule.CategoryName?.StartsWith("Microsoft.AspNetCore", StringComparison.OrdinalIgnoreCase) == true).ToArray())
+            {
+                options.Rules.Remove(rule);
+            }
+
+            options.Rules.Add(new LoggerFilterRule(null, "Microsoft.AspNetCore", LogLevel.None, null));
+            options.Rules.Add(new LoggerFilterRule(typeof(ConsoleLoggerProvider).FullName,
+                "Microsoft.AspNetCore", LogLevel.None, null));
+        });
+    }
+
     internal static void AddRequestLimits(WebApplicationBuilder builder)
     {
         builder.WebHost.ConfigureKestrel(options =>
