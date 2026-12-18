@@ -1,5 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DungeonEscape.Api.Endpoints;
+using DungeonEscape.Api.Services;
+using DungeonEscape.Core.Generation;
 using Microsoft.AspNetCore.Routing;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,14 +19,27 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
 });
 
+builder.Services.AddSingleton<IDungeonGenerator, ProceduralDungeonGenerator>();
+builder.Services.AddSingleton<GameEngineFactory>();
 var app = builder.Build();
 
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    if (context.Request.Path.StartsWithSegments("/api/games"))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+    }
+
+    await next(context);
+});
 app.UseExceptionHandler();
 app.UseStatusCodePages(context => Results.Problem(statusCode: context.HttpContext.Response.StatusCode)
     .ExecuteAsync(context.HttpContext));
 
 app.MapOpenApi();
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok"))).WithName("GetHealth");
+app.MapCatalog();
 
 app.Run();
 
